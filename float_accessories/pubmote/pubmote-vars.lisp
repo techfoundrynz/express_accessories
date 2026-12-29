@@ -7,7 +7,6 @@
 ; Same reason - setassoc mutates in place, and only updates existing keys.
 (def pubmote-log-throttle (list (cons 'rem-txerr 0)
                                 (cons 'rem-tx 0)
-                                (cons 'rem-in 0)
                                 (cons 'rem-drop 0)))
 
 @const-start
