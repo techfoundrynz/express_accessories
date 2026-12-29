@@ -2,6 +2,8 @@
 
 Packages for the [VESC Express](https://github.com/vedderb/vesc_express).
 
+This code used to live in [techfoundrynz/vesc_pkg](https://github.com/techfoundrynz/vesc_pkg), a fork of the original [vedderb/vesc_pkg](https://github.com/vedderb/vesc_pkg). Its history was kept, and older pull requests are still there.
+
 | Folder | What it is |
 | --- | --- |
 | [`float_accessories`](float_accessories/README.md) | Float Accessories: lights, BMS, Pubmote and GNSS |
