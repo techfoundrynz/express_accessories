@@ -69,8 +69,23 @@
 (near battery-percent-remaining 0.75)
 (near distance-abs 1234.0)
 (near odometer 12345)
-(integration-control 0.5 0 0 0 nil)
-(expect test-controls 1)
+; The stick goes to the ESC as one COMM_SET_CHUCK_DATA packet in 3 frames.
+(integration-control 0.523 0.0 1 0 1)
+(expect test-frames '((1346 0 35 128 194 1 0 0 0) (1346 7 0 0 0 0 1 1) (1858 2 2 0 13 105 245)))
+; Both ends and the middle, and nothing wraps around.
+(loopforeach c '((-1.0 0) (0.0 128) (0.5 192) (1.0 255) (-1.1 0) (1.1 255))
+    (expect (refloat-stick-byte (ix c 0)) (ix c 1)))
+; Each value has its own place.
+(setq test-frames nil)
+(integration-control -1.0 1.0 0 1 0)
+(expect (ix test-frames 0) '(1346 0 35 255 0 0 1 0 0))
+(expect (ix test-frames 1) '(1346 7 0 0 0 0 1 0))
+; Without an ESC there is nobody to send it to.
+(setq test-frames nil)
+(setq can-id -1)
+(integration-control 0.5 0.0 0 0 0)
+(expect test-frames nil)
+(setq can-id 66)
 
 ; Unknown/short packets and humidity replies cannot refresh vehicle state.
 (setq test-autoreply nil)
@@ -97,8 +112,8 @@
 (expect (running-state) nil)
 (expect switch-state 0)
 (near rpm 0)
-(integration-control 0.5 0 0 0 nil)
-(expect test-controls 1)
+(integration-control 0.5 0.0 0 0 0)
+(expect test-frames nil)
 (integration-receive test-telem)
 (expect (vehicle-fresh) t)
 (expect (integration-connection-state) 2)
@@ -131,10 +146,10 @@
 (expect vehicle-valid nil)
 (def before test-sends)
 (integration-step)
-(integration-control 0.5 0 0 0 nil)
+(integration-control 0.5 0.0 0 0 0)
 (integration-receive test-telem)
 (expect test-sends before)
-(expect test-controls 1)
+(expect test-frames nil)
 (expect can-id -1)
 ; Direct calls from an old discovery context are cancelled too.
 (expect (refloat-try-can-devices '(66)) nil)

@@ -8,7 +8,8 @@
 (expect (vehicle-fresh) nil)
 (expect (running-state) nil)
 (integration-step)
-(integration-control 0.5 0.0 0 0 nil)
+(integration-control 0.5 0.0 0 0 0)
+(expect test-frames nil)
 ((assoc test-pubmote-hooks 'on-control) 0.5 0.0 0 0 nil)
 (expect test-controls 0)
 (expect test-sends 0)
@@ -114,7 +115,6 @@
     (setq test-cmd-id id)
     (setq test-controls (+ test-controls 1))
 })
-(defun can-local-id () 2)
 (defun bms-cell-count () 0)
 (defun canmsg-recv (slot timeout)
     (if test-cells {

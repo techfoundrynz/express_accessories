@@ -1,3 +1,18 @@
+; The stick for the ESC, see refloat-control. In RAM, because it changes.
+; 35 is COMM_SET_CHUCK_DATA, then: x, y, C, Z, 6 bytes of acceleration (0),
+; 1 (is-rev is valid), is-rev.
+(def refloat-stick (bufcreate 13))
+(bufset-u8 refloat-stick 0 35)
+(bufset-u8 refloat-stick 11 1)
+; The same in CAN frames. 1 and 2: offset and data.
+(def refloat-stick-frame-1 (bufcreate 8))
+(def refloat-stick-frame-2 (bufcreate 7))
+(bufset-u8 refloat-stick-frame-2 0 7)
+; 3: sender, 2 (no reply), length (2 bytes), CRC (2 bytes)
+(def refloat-stick-frame-3 (bufcreate 6))
+(bufset-u8 refloat-stick-frame-3 1 2)
+(bufset-u8 refloat-stick-frame-3 3 13)
+
 @const-start
 
 ; Optional Float/Refloat protocol adapter. Core modules never call these names.
@@ -246,10 +261,29 @@
     })
 })
 
-(defun refloat-control (jsy jsx bt-c bt-z is-rev) {
-    (can-cmd can-id
-        (str-replace (to-str (list jsy jsx bt-c bt-z is-rev)) "(" "(set-remote-state "))
-})
+; The stick as the ESC wants it: 0 to 255, with 128 in the middle.
+(defun refloat-stick-byte (value) (to-i (max 0.0 (min 255.0 (* 128.0 (+ 1.0 value))))))
+
+; Sends COMM_SET_CHUCK_DATA, which sets the same input as set-remote-state.
+; Do not send that function with can-cmd instead: it takes 9 frames, and for
+; each one the ESC pauses its Lisp. It also drops the input while its REPL is
+; busy, and for 0.5 s after a command from VESC Tool.
+; Atomic for the shared buffers, and because the ESC tells unfinished packets
+; apart by their length only: no other thread may send one in between.
+(defun refloat-control (jsy jsx bt-c bt-z is-rev) (if (>= can-id 0) (atomic
+    (bufset-u8 refloat-stick 1 (refloat-stick-byte jsx))
+    (bufset-u8 refloat-stick 2 (refloat-stick-byte jsy))
+    (bufset-u8 refloat-stick 3 bt-c)
+    (bufset-u8 refloat-stick 4 bt-z)
+    (bufset-u8 refloat-stick 12 is-rev)
+    (bufcpy refloat-stick-frame-1 1 refloat-stick 0 7)
+    (bufcpy refloat-stick-frame-2 1 refloat-stick 7 6)
+    (bufset-u8 refloat-stick-frame-3 0 (can-local-id))
+    (bufset-u16 refloat-stick-frame-3 4 (crc16 refloat-stick))
+    (can-send-eid (+ 0x500 can-id) refloat-stick-frame-1) ; CAN_PACKET_FILL_RX_BUFFER
+    (can-send-eid (+ 0x500 can-id) refloat-stick-frame-2)
+    (can-send-eid (+ 0x700 can-id) refloat-stick-frame-3) ; CAN_PACKET_PROCESS_RX_BUFFER
+)))
 
 (defun refloat-stop () {
     (lighting-release)

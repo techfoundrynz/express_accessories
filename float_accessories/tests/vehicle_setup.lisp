@@ -68,6 +68,22 @@
         (integration-receive test-telem))
 })
 (defun test-can-cmd (id code) (setq test-controls (+ test-controls 1)))
+; The frames sent with can-send-eid, oldest first: (id byte byte ...)
+(def test-frames nil)
+(defun buf-list (buf) (map (fn (i) (bufget-u8 buf i)) (range (buflen buf))))
+(defun can-send-eid (id data) (setq test-frames (append test-frames (list (cons id (buf-list data))))))
+(defun can-local-id () 2)
+; As in the firmware: polynomial 0x1021, starts at 0.
+(defun crc16 (data) {
+    (var crc 0)
+    (loopforeach byte (buf-list data) {
+        (setq crc (bitwise-xor crc (shl byte 8)))
+        (looprange bit 0 8
+            (setq crc (bitwise-and 0xFFFF (if (= (bitwise-and crc 0x8000) 0) (shl crc 1)
+                (bitwise-xor (shl crc 1) 0x1021)))))
+    })
+    crc
+})
 (defun get-bms-val (key) (if (eq key 'bms-soc) test-bms-soc -1))
 (defun expect (actual wanted) {
     (if (not (eq actual wanted)) {
