@@ -2,12 +2,12 @@
 
 Reference for what the Float Accessories LED module does and why. It describes
 the code as it stands in `lib/led.lisp`, `lib/led-vars.lisp` and the
-`esp_led_strip` native library under `../lib_esp_led_strip`.
+`esp_led_strip` native library under `../lib_esp_led_strip_rs`.
 
 For the engine's extension API (`ext-esp_led-*`) see
-[`../lib_esp_led_strip/README.md`](../lib_esp_led_strip/README.md). Effect,
+[`../lib_esp_led_strip_rs/README.md`](../lib_esp_led_strip_rs/README.md). Effect,
 palette, colour-order and timing ids are generated from the C source into
-`../lib_esp_led_strip/esp_led_defs.lisp` — that file is the authority, never
+`../lib_esp_led_strip_rs/esp_led_defs.lisp` — that file is the authority, never
 retype the numbers.
 
 ---
@@ -479,8 +479,8 @@ Run `make test` from the package directory using Linux or WSL. It builds the
 sibling firmware's LispBM host runner and runs the complete Python test suite,
 including startup, standalone/provider behavior, brightness, native wire output,
 serialization and package compaction. When a built S3 LED binary is present,
-the suite also checks it against the reported 7680-byte executable-block limit. It requires GCC, Make and Python 3; no VESC toolchain or
-connected hardware is needed. The LispBM checkout must be present at
+the suite also checks it against the reported 7680-byte executable-block limit. It requires GCC, Make, Python 3 and Rust; no VESC toolchain
+or connected hardware is needed. The LispBM checkout must be present at
 `../../vesc_express/main/lispBM`.
 
 Override `LBM_TEST_RUNNER` to choose its executable path, or `PYTHON` to select

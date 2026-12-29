@@ -17,7 +17,7 @@ class WhiteOutputTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("LBM_TEST_RUNNER"),
                          "Set LBM_TEST_RUNNER to the LispBM test runner (see tests/lispbm.mk)")
     def test_actual_led_module(self):
-        files = [ROOT.parent / "lib_esp_led_strip/esp_led_defs.lisp",
+        files = [ROOT.parent / "lib_esp_led_strip_rs/esp_led_defs.lisp",
                  ROOT / "lib/led-vars.lisp", ROOT / "lib/led.lisp",
                  ROOT / "tests/white_output.lisp"]
         # Constant-heap placement is not under test; execute the same source in

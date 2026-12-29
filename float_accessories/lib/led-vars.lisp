@@ -5,7 +5,7 @@
 ; LED loop uses to drive it.
 
 ; esp_led effect / palette / type / timing / turn-mode ids are defined once in
-; the esp_led_strip library (../lib_esp_led_strip/esp_led_defs.lisp) and imported
+; the esp_led_strip library (../lib_esp_led_strip_rs/esp_led_defs.lisp) and imported
 ; by float_accessories.lisp before this module, so they cannot drift from the
 ; lib's C enums.
 

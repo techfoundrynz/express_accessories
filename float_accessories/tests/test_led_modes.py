@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class LedModeTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("LBM_TEST_RUNNER"), "Set LBM_TEST_RUNNER")
     def test_modes_precedence_and_cache(self):
-        paths = [ROOT.parent / "lib_esp_led_strip/esp_led_defs.lisp",
+        paths = [ROOT.parent / "lib_esp_led_strip_rs/esp_led_defs.lisp",
                  ROOT / "lib/led-vars.lisp", ROOT / "lib/led.lisp",
                  ROOT / "tests/led_modes.lisp"]
         program = "\n".join(p.read_text() for p in paths)
