@@ -441,9 +441,7 @@
         (setq ow-exit-flag nil)
     } {
         (dbg-warn "bms init failed - parked")
-        ; Park rather than return: spawn-with-restart would otherwise respawn
-        ; this every second forever, repeating the init errors and the "Invalid
-        ; Pin" dialog at 1 Hz. Same pattern gnss-loop already uses.
+        ; Park until stopped, like gnss-loop.
         (loopwhile (not ow-exit-flag) (sleep 1))
         (setq ow-exit-flag nil)
     })

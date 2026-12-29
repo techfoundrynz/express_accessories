@@ -149,10 +149,11 @@
         " led " (str-from-n (- boot-t-led boot-t-libs) "%.3f")
         " rest " (str-from-n (- (secs-since 0) boot-t-led) "%.3f") ")"))
 })
+; Restarts func when it crashes. A loop that returns was stopped on purpose.
 ; Native loops avoid a persistent macro closure per monitor on the small C3 heap.
 (defun spawn-with-restart (name stack-size func) {
     (var monitor-fn (fn ()
-        (loop () t {
+        (loop ((running t)) running {
             (if stack-size
                 (spawn-trap stack-size func)
                 (spawn-trap func))
@@ -162,11 +163,12 @@
                         ; useful thing to see, and it is followed by a >=1 s
                         ; blackout of whatever that loop drives.
                         (dbg-err (str-merge name " " (to-str e)))
+                        (sleep 1.0)
                     })
                     ((exit-ok (? tid) (? v)) {
                         (dbg DBG-CORE (str-merge "exit " name))
+                        (setq running nil)
                     }))
-            (sleep 1.0)
         })
     ))
     (if stack-size

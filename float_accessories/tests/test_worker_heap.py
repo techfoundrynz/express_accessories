@@ -10,6 +10,35 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class WorkerHeapTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("LBM_TEST_RUNNER"), "Set LBM_TEST_RUNNER")
+    def test_crashed_loops_restart_and_stopped_loops_do_not(self):
+        source = (ROOT / "float_accessories.lisp").read_text()
+        monitor = source[source.index("(defun spawn-with-restart"):source.index("; The event handler")]
+        program = """
+(def DBG-CORE 1)
+(def errors 0)
+(def crashes 0)
+(def stops 0)
+(defun dbg (category message) nil)
+(defun dbg-err (message) (setq errors (+ errors 1)))
+(defun crashing () {
+    (setq crashes (+ crashes 1))
+    (if (< crashes 3) (exit-error 'crash))
+})
+(defun stopping () (setq stops (+ stops 1)))
+""" + monitor.replace("(sleep 1.0)", "(sleep 0.01)") + """
+(spawn-with-restart "crashing" nil crashing)
+(spawn-with-restart "stopping" 64 stopping)
+(sleep 0.3)
+(check (and (= errors 2) (= crashes 3) (= stops 1)))
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "restart.lisp"
+            path.write_text(program)
+            result = subprocess.run([os.environ["LBM_TEST_RUNNER"], "-h", "8192", str(path)],
+                                    text=True, errors="replace", capture_output=True, timeout=15)
+            self.assertIn("SUCCESS", result.stdout, (result.stdout + result.stderr)[-4000:])
+
+    @unittest.skipUnless(os.environ.get("LBM_TEST_RUNNER"), "Set LBM_TEST_RUNNER")
     def test_eight_restart_monitors_fit_retained_heap_budget(self):
         source = (ROOT / "float_accessories.lisp").read_text()
         monitor = source[source.index("(defun spawn-with-restart"):source.index("; The event handler")]

@@ -6,6 +6,7 @@
 (def iterations 0)
 (def stop-after 1)
 (def loop-delay 30)
+(def enabled 1)
 (def ble-up t)
 (def send-ok nil)
 (def warnings nil)
@@ -18,7 +19,7 @@
 
 (defun pubmote-init () t)
 (defun pubmote-get-cfg (key)
-    (match key (pubmote-loop-delay loop-delay) (pubmote-enabled 1) (pubmote-secret-code 0x11223344) (_ 0)))
+    (match key (pubmote-loop-delay loop-delay) (pubmote-enabled enabled) (pubmote-secret-code 0x11223344) (_ 0)))
 (defun pubmote-log-transitions () {
     (setq iterations (+ iterations 1))
     (if (> iterations stop-after) (setq pubmote-exit-flag t))
@@ -108,6 +109,16 @@
 (setq ble-up nil)
 (run 1)
 (expect sends nil)
+
+; Disabled: silent and still paced, and it can be stopped.
+(setq ble-up t)
+(setq enabled 0)
+(def start now)
+(run 30)
+(expect sends nil)
+(expect (> (- now start) 0.9) t)
+(expect pubmote-exit-flag nil)
+(setq enabled 1)
 
 ; A rate below 1 Hz falls back to 30 Hz with a warning.
 (setq loop-delay 0)

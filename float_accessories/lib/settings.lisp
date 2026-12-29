@@ -78,7 +78,7 @@
         (setq led-reinit-flag t)
     })
     (if (and (= led-context-id -1) (= (get-config 'led-enabled) 1)) {
-        (setq led-context-id (spawn led-loop))
+        (setq led-context-id (spawn-with-restart "led-loop" nil led-loop))
         (dbg DBG-CFG "cfg start led")
     })
 
@@ -99,7 +99,7 @@
         (setq humidity-context-id -1)
     })
     (if (and (= humidity-context-id -1) (= (get-config 'humidity-enabled) 1)) {
-        (setq humidity-context-id (spawn humidity-loop))
+        (setq humidity-context-id (spawn-with-restart "humidity-loop" nil humidity-loop))
         (dbg DBG-CFG "cfg start hum")
     })
 
@@ -117,7 +117,7 @@
         (setq gnss-context-id -1)
     })
     (if (= (get-config 'gnss-enabled) 1) {
-        (setq gnss-context-id (spawn gnss-loop))
+        (setq gnss-context-id (spawn-with-restart "gnss-loop" nil gnss-loop))
         (dbg DBG-CFG "cfg start gnss")
     })
 
@@ -135,7 +135,7 @@
         (setq pubmote-context-id -1)
     })
     (if (and (= pubmote-context-id -1) (= (get-config 'pubmote-enabled) 1)) {
-        (setq pubmote-context-id (spawn pubmote-loop))
+        (setq pubmote-context-id (spawn-with-restart "pubmote-loop" nil pubmote-loop))
         (dbg DBG-CFG "cfg start rem")
     })
 

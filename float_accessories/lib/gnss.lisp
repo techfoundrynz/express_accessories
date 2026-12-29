@@ -108,9 +108,8 @@
             })
         })
         (t {
-            ; Not configured or init failed: park until stopped so
-            ; spawn-with-restart doesn't respawn (and re-alert) in a tight
-            ; loop. A restart is still needed to pick up a later config.
+            ; Not configured or init failed: park, as apply-config stops the
+            ; loop through the exit flag.
             (loopwhile (not gnss-exit-flag) (sleep 1))
         })
     )

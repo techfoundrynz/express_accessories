@@ -71,6 +71,11 @@
     })
 })
 
+(defun pubmote-is-enabled () {
+    (var enabled (pubmote-get-cfg 'pubmote-enabled))
+    (and enabled (= enabled 1)) ; 0 is true in Lisp
+})
+
 (defun pubmote-set-cfg (name val) {
     (if (not-eq pubmote-set-config nil) {
         (pubmote-set-config name val)
@@ -202,10 +207,11 @@
             (mutex-lock pubmote-send-mutex)
             (var r (trap (esp-now-send dest-mac send-buf)))
             (mutex-unlock pubmote-send-mutex)
-            ; esp-now-send fails when the peer is gone or the channel moved.
+            ; esp-now-send fails or returns nil (not acknowledged) when the
+            ; peer is gone or the channel moved.
             ; The symptom is a remote that shows "connected" on the remote
             ; side but never receives telemetry.
-            (if (and (eq (ix r 0) 'exit-error) (pubmote-log-tick 'rem-txerr 2.0))
+            (if (and (not-eq r '(exit-ok t)) (pubmote-log-tick 'rem-txerr 2.0))
                 (pubmote-warn (str-merge "rem send " (to-str r))))
         })
     })
