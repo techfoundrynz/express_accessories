@@ -35,6 +35,12 @@
 (bufcpy control 2 expr 0 (str-len expr))
 (command-rx control)
 (near led-brightness 0.25)
+; The input preview has a command of its own
+(def input-polls 0)
+(defun input-state () (setq input-polls (+ input-polls 1)))
+(bufset-u8 control 1 3)
+(command-rx control)
+(expect input-polls 1)
 
 (def light-settings '((led-mode . 5) (led-max-brightness . 0.3) (idle-timeout . 1)
     (idle-timeout-shutoff . 2) (led-front-highbeam-mode . 1) (led-front-highbeam-pin . 7)

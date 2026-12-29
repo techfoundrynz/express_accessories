@@ -91,6 +91,30 @@ impl Field {
     }
 }
 
+/// The symbols Lisp has used for the fields. Converting a symbol to its name takes the
+/// firmware about 15 ms, so that is only done the first time.
+pub struct Symbols([u16; FIELD_COUNT]);
+
+impl Symbols {
+    /// Symbols made by programs are numbered from here. Zero is a field without one.
+    const FIRST: usize = 0x40000;
+
+    fn key(symbol: usize) -> Option<u16> {
+        u16::try_from(symbol.checked_sub(Self::FIRST)? + 1).ok()
+    }
+
+    pub fn find(&self, symbol: usize) -> Option<usize> {
+        let key = Self::key(symbol)?;
+        self.0.iter().position(|&k| k == key)
+    }
+
+    pub fn remember(&mut self, symbol: usize, field: usize) {
+        if let (Some(key), Some(place)) = (Self::key(symbol), self.0.get_mut(field)) {
+            *place = key;
+        }
+    }
+}
+
 /// The pin in a number from Lisp, if it is one this chip has or -1
 pub fn pin_from(v: f32) -> Option<i32> {
     let pin = v as i32;
@@ -100,8 +124,12 @@ pub fn pin_from(v: f32) -> Option<i32> {
 
 impl Data {
     /// By name, where '-' and '_' are the same and a zero ends it
-    pub fn find(&self, name: &[u8]) -> Option<&Field> {
-        self.fields.iter().find(|f| f.matches(name))
+    pub fn find(&self, name: &[u8]) -> Option<usize> {
+        self.fields.iter().position(|f| f.matches(name))
+    }
+
+    pub fn field(&self, index: usize) -> Option<&Field> {
+        self.fields.get(index)
     }
 
     /// The first field with a pin this chip does not have

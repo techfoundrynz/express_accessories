@@ -12,7 +12,7 @@ mod bms;
 mod config;
 mod protocol;
 
-use config::{pin_from, valid_pin, Data, Field, Slot, Wire, CONFIG_LEN, XML_LEN};
+use config::{pin_from, valid_pin, Data, Field, Slot, Symbols, Wire, CONFIG_LEN, XML_LEN};
 use core::ffi::{c_int, c_void};
 use vesc_express::{extensions, library_state, vesc, Error, LibInfo, Mutex, Value, Zeroed};
 
@@ -24,10 +24,11 @@ struct Config {
     /// None until ext-facfg-flash on the chips above
     data: Option<&'static Data>,
     wire: Wire,
+    symbols: Symbols,
     /// VESC Tool wrote the config
     changed: bool,
 }
-// Safety: None, an empty config and false
+// Safety: None, an empty config, no symbols and false
 unsafe impl Zeroed for Config {}
 
 library_state!(fn state() -> Mutex<Config>);
@@ -131,15 +132,29 @@ fn data() -> Result<&'static Data, Error> {
     state().lock().data.ok_or(Error::Eval)
 }
 
-fn find(name: &Value) -> Result<&'static Field, Error> {
+fn find(name: &Value) -> Result<usize, Error> {
     let field = data()?.find(name.bytes().unwrap_or(&[]));
     field.ok_or_else(|| Error::eval(c"Unknown config parameter"))
 }
 
 /// (ext-facfg-get name-str) -> value
+/// (ext-facfg-get symbol) -> value, or nil until the symbol is known
+/// (ext-facfg-get symbol name-str) -> value, and the symbol is known from then on
 fn get(args: &[Value]) -> Result<Value, Error> {
-    let [name] = args else { return Err(Error::Type) };
-    let field = find(name)?;
+    let index = match args {
+        [name, symbol @ ..] if !name.is_symbol() && symbol.is_empty() => find(name)?,
+        [symbol] => match state().lock().symbols.find(symbol.symbol()) {
+            Some(index) => index,
+            None => return Ok(vesc().sym_nil),
+        },
+        [symbol, name] if symbol.is_symbol() => {
+            let index = find(name)?;
+            state().lock().symbols.remember(symbol.symbol(), index);
+            index
+        }
+        _ => return Err(Error::Type),
+    };
+    let field = data()?.field(index).ok_or(Error::Eval)?;
     let slot = field.get(&state().lock().wire);
     Ok(match slot {
         Slot::Float(v) => Value::from_f32(f32::from_be_bytes(v)),
@@ -155,7 +170,7 @@ fn get(args: &[Value]) -> Result<Value, Error> {
 /// (ext-facfg-set name-str value) -> t. RAM only; persist with (ext-facfg-store).
 fn set(args: &[Value]) -> Result<(), Error> {
     let [name, value] = args else { return Err(Error::Type) };
-    let field = find(name)?;
+    let field = data()?.field(find(name)?).ok_or(Error::Eval)?;
     if !value.is_number() {
         return Err(Error::Type);
     }

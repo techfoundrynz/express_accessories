@@ -5,8 +5,10 @@
 ; the firmware. Lisp uses dashed names ('led-front-pin); the lib treats - and _ as
 ; equal.
 
+; sym2str searches every symbol in flash (~15 ms), so the lib remembers the symbol and
+; each name is only converted once.
 (defun get-config (name)
-    (ext-facfg-get (sym2str name))
+    (or (ext-facfg-get name) (ext-facfg-get name (sym2str name)))
 )
 
 ; Refused while test mode runs. Test mode drives the same telemetry globals as the

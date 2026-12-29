@@ -40,6 +40,13 @@ impl Value {
     pub fn is_number(self) -> bool {
         unsafe { (vesc().lbm_is_number)(self) }
     }
+    pub fn is_symbol(self) -> bool {
+        unsafe { (vesc().lbm_is_symbol)(self) }
+    }
+    /// The number of a symbol
+    pub fn symbol(self) -> usize {
+        unsafe { (vesc().lbm_dec_sym)(self) }
+    }
     pub fn is_cons(self) -> bool {
         unsafe { (vesc().lbm_is_cons)(self) }
     }

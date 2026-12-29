@@ -2,7 +2,8 @@
  * does.
  *
  *   ext-facfg-set led-on 5    call an extension. Arguments are strings, numbers, floats
- *                             (with a dot, or inf or nan) or 'x (a symbol)
+ *                             (with a dot, or inf or nan) or 'x (a symbol, numbered by its
+ *                             text or, for digits, that number)
  *   read, defaults, xml       what VESC Tool gets
  *   write 00112233..          VESC Tool writes the config
  *   stored [001122..]         show or replace what is in the flash
@@ -46,6 +47,17 @@ static bool is_array(lbm_value v) { return at(v)->kind == STR; }
 static lbm_value car(lbm_value v) { return (lbm_value)&at(v)->array; }
 static char *dec_str(lbm_value v) { return is_array(v) ? (char *)at(v)->array.data : NULL; }
 static float as_float(lbm_value v) { cell *c = at(v); return c->kind == FLT ? c->f : (float)c->i; }
+static bool is_symbol(lbm_value v) { return at(v)->kind == SYM; }
+static lbm_uint dec_sym(lbm_value v) { return at(v)->i; }
+static lbm_uint symbol_number(const char *text) {
+	static char names[64][32];
+	int i = 0;
+	if (*text >= '0' && *text <= '9') return strtoul(text, NULL, 0);
+	while (names[i][0] && strcmp(names[i], text)) assert(++i < 64);
+	assert(strlen(text) < 32);
+	strcpy(names[i], text);
+	return 0x40000 + i;
+}
 static int32_t as_i32(lbm_value v) { cell *c = at(v); return c->kind == FLT ? (int32_t)c->f : (int32_t)c->i; }
 static lbm_value enc_i(lbm_int v) { return new_cell((cell){.kind = INT, .i = v}); }
 static lbm_value enc_i32(int32_t v) { return new_cell((cell){.kind = I32, .i = v}); }
@@ -121,6 +133,7 @@ static void call(const char *name, char *rest) {
 		cell c = {.kind = SYM};
 		bool is_float = strchr(w, '.') || !strcmp(w, "nan") || !strcmp(w, "inf") || !strcmp(w, "-inf");
 		if (w[0] == '\'') {
+			c.i = symbol_number(w + 1);
 		} else if ((c.f = strtof(w, &end), is_float && !*end)) {
 			c.kind = FLT;
 		} else if ((c.i = strtoll(w, &end, 0), !*end)) {
@@ -176,6 +189,7 @@ int main(int argc, char **argv) {
 		.lbm_car = car, .lbm_dec_str = dec_str, .lbm_dec_as_float = as_float, .lbm_dec_as_i32 = as_i32,
 		.lbm_enc_i = enc_i, .lbm_enc_i32 = enc_i32, .lbm_enc_float = enc_float,
 		.lbm_is_byte_array = is_array, .lbm_is_number = is_number,
+		.lbm_is_symbol = is_symbol, .lbm_dec_sym = dec_sym,
 		.lbm_enc_sym_true = 1, .lbm_enc_sym_terror = 2, .lbm_enc_sym_eerror = 3, .lbm_enc_sym_merror = 4,
 		.lbm_enc_sym_nil = 5, .printf = print, .malloc = alloc, .free = release, .get_arg = get_arg,
 		.mutex_create = mutex_create, .mutex_lock = lock, .mutex_unlock = unlock,

@@ -95,13 +95,37 @@ class ConfigTests(unittest.TestCase):
             for value, result in samples.get(kind, []):
                 script += [f"ext-facfg-set {name.replace('_', '-')} {value}", f"ext-facfg-get {name}"]
                 expected += ["t", result]
-        for bad, error in [("get nope", "eval"), ("get led", "eval"), ("get led-on2", "eval"), ("get 'x", "eval"), ("get", "type"),
+        for bad, error in [("get nope", "eval"), ("get led", "eval"), ("get led-on2", "eval"), ("get 'x nope", "eval"), ("get", "type"),
                            ("get led-on led-on", "type"), ("set led-on", "type"), ("set led-on 'x", "type"),
                            ("set led-on text", "type"), ("set nope 1", "eval")]:
             script.append("ext-facfg-" + bad)
             expected.append(error + "_error")
         for target in PINS:
             self.assertEqual(self.results(target, script), expected, target)
+
+    def test_symbols_are_remembered(self):
+        steps = [
+            # Unknown until used with its name
+            ("ext-facfg-set can-id 5", "t"), ("ext-facfg-set led-on 1", "t"),
+            ("ext-facfg-get 'can-id", "nil"), ("ext-facfg-get 'can-id can-id", "i32 5"),
+            ("ext-facfg-get 'can-id", "i32 5"), ("ext-facfg-get 'led-on", "nil"),
+            ("ext-facfg-get 'led-on led-on", "int 1"), ("ext-facfg-get 'led-on", "int 1"),
+            ("ext-facfg-set can-id 6", "t"), ("ext-facfg-get 'can-id", "i32 6"),
+            # A failed name is not remembered
+            ("ext-facfg-get 'x nope", "eval_error"), ("ext-facfg-get 'x", "nil"),
+            # Numbers that do not fit still work with the name
+            ("ext-facfg-get '0 can-id", "i32 6"), ("ext-facfg-get '0", "nil"),
+            ("ext-facfg-get '262143 can-id", "i32 6"), ("ext-facfg-get '262143", "nil"),
+            ("ext-facfg-get '327679 can-id", "i32 6"), ("ext-facfg-get '327679", "nil"),
+            ("ext-facfg-get '327678 can-id", "i32 6"), ("ext-facfg-get '327678", "i32 6"),
+            ("ext-facfg-get 5", "eval_error"), ("ext-facfg-get can-id 'x", "type_error"),
+            ("ext-facfg-get 'x can-id can-id", "type_error"),
+            # Forgotten on a restart, when symbols can be numbered differently
+            ("reload", None), ("ext-facfg-get 'led-on", "nil"),
+        ]
+        for target in PINS:
+            self.assertEqual(self.results(target, [step for step, _ in steps]),
+                             [result for _, result in steps if result], target)
 
     def test_every_field_has_its_own_place(self):
         values = {name: i % 100 + 1 if kind != gen.PIN else i % 6 for i, (name, kind, *_) in enumerate(self.fields)}

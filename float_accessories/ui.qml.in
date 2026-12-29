@@ -452,6 +452,8 @@ Item {
     property bool pubmoteInputBtC: false
     property bool pubmoteInputBtZ: false
     property bool pubmoteInputRev: false
+    property real inputPreviewSentAt: 0
+    property bool inputPreviewWaiting: false
 
     // Live GNSS preview state (fed by the (gnss-state) poll)
     property bool gnssPreviewFix: false
@@ -980,14 +982,20 @@ Item {
         }
     }
 
-    // Polls the remote's input state while the preview section is visible and toggled on
+    // Polls the remote's input state while the preview section is visible and toggled on.
+    // Up to 20 Hz, but only once the last request was answered, so a slow link is not
+    // sent more than it can handle.
     Timer {
         id: inputPreviewTimer
-        interval: 100 // 10 Hz
+        interval: 25
         repeat: true
         running: inputPreviewSection.visible && inputPreviewEnabled.checked
         onTriggered: {
-            sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(input-state)")
+            var now = Date.now()
+            if (now - inputPreviewSentAt < (inputPreviewWaiting ? 500 : 45)) return
+            inputPreviewSentAt = now
+            inputPreviewWaiting = true
+            sendCode(String.fromCharCode(102) + String.fromCharCode(3))
         }
     }
 
@@ -4258,6 +4266,11 @@ Item {
 
                                     Rectangle {
                                         id: joystickPad
+                                        // Glide between updates
+                                        property real shownX: Math.max(-1, Math.min(1, pubmoteInputJsx))
+                                        property real shownY: Math.max(-1, Math.min(1, pubmoteInputJsy))
+                                        Behavior on shownX { NumberAnimation { duration: 60 } }
+                                        Behavior on shownY { NumberAnimation { duration: 60 } }
                                         Layout.alignment: Qt.AlignHCenter
                                         Layout.preferredWidth: 160
                                         Layout.preferredHeight: 160
@@ -4284,8 +4297,8 @@ Item {
                                             height: 14
                                             radius: 7
                                             color: pubmoteInputConnected ? "cyan" : "gray"
-                                            x: (parent.width - width) / 2 + Math.max(-1, Math.min(1, pubmoteInputJsx)) * (parent.width - width) / 2
-                                            y: (parent.height - height) / 2 - Math.max(-1, Math.min(1, pubmoteInputJsy)) * (parent.height - height) / 2
+                                            x: (parent.width - width) / 2 + joystickPad.shownX * (parent.width - width) / 2
+                                            y: (parent.height - height) / 2 - joystickPad.shownY * (parent.height - height) / 2
                                         }
                                     }
 
@@ -6250,6 +6263,7 @@ Item {
             } else if (str.startsWith("ssbms-state ")) {
                 applySsbmsTelemetry(str)
             } else if (str.startsWith("input-state")) {
+                inputPreviewWaiting = false
                 var tokens = str.split(" ");
                 var pmConn = !!Number(tokens[1]);
                 pubmoteInputConnected = pmConn;
