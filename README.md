@@ -39,4 +39,4 @@ make test
 
 ## Release
 
-Set `float_accessories/version`, commit, then push a matching tag such as `v4.3.0`. This creates a draft release with all the packages.
+Change the `version` file in a package's folder and push to `main`. When CI passes, it publishes a prerelease of that package. Once it's tested, untick "Set as a pre-release" on GitHub.

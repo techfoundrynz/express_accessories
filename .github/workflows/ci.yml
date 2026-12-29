@@ -4,7 +4,6 @@ on:
   push:
     branches: ["**"]
   pull_request:
-  workflow_call:
 
 permissions:
   contents: read
@@ -95,3 +94,23 @@ jobs:
           name: packages
           path: dist
           if-no-files-found: error
+
+  # Every new package version on main becomes a prerelease.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, build]
+    concurrency: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      - run: bash .github/release.sh dist
+        env:
+          GH_TOKEN: ${{ github.token }}
