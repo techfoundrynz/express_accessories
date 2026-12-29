@@ -238,20 +238,18 @@
         (var pubmote-loop-delay-sec (/ 1.0 pubmote-loop-delay))
         (var data (bufcreate 34))
         (loopwhile t {
-            (if (pubmote-get-cfg 'pubmote-enabled) {
-                (setq pubmote-loop-ticks (+ pubmote-loop-ticks 1))
-                ; Check last pubmote activity
-                (pubmote-should-unlock-channel pubmote-last-activity-time)
-                (pubmote-log-transitions)
-                ; Escape as needed
-                (if pubmote-exit-flag (break))
-                (pubmote-tick data)
-                (var time-to-wait (- next-run-time (secs-since 0)))
-                (if (> time-to-wait 0)
-                    (yield (* time-to-wait 1000000))
-                    (setq next-run-time (secs-since 0)))
-                (setq next-run-time (+ next-run-time pubmote-loop-delay-sec))
-            })
+            (setq pubmote-loop-ticks (+ pubmote-loop-ticks 1))
+            ; Check last pubmote activity
+            (pubmote-should-unlock-channel pubmote-last-activity-time)
+            (pubmote-log-transitions)
+            ; Escape as needed
+            (if pubmote-exit-flag (break))
+            (if (pubmote-is-enabled) (pubmote-tick data))
+            (var time-to-wait (- next-run-time (secs-since 0)))
+            (if (> time-to-wait 0)
+                (yield (* time-to-wait 1000000))
+                (setq next-run-time (secs-since 0)))
+            (setq next-run-time (+ next-run-time pubmote-loop-delay-sec))
         })
         (free data)
         (setq pubmote-exit-flag nil)
@@ -319,7 +317,7 @@
 })
 
 (defun pubmote-rx (src des data rssi) {
-    (if (and (pubmote-get-cfg 'pubmote-enabled) pubmote-wifi-enabled) {
+    (if (and (pubmote-is-enabled) pubmote-wifi-enabled) {
         ; Verify and strip PUBMOTE_MAGIC
         (if (and (> (buflen data) 1) (= (bufget-u8 data 0) PUBMOTE_MAGIC)) {
             (bufcpy data 0 data 1 (-(buflen data) 1))
@@ -372,7 +370,7 @@
 })
 
 (defun pubmote-ble-rx (data) {
-    (if (pubmote-get-cfg 'pubmote-enabled) {
+    (if (pubmote-is-enabled) {
         ; Verify and strip PUBMOTE_MAGIC
         (if (and (> (buflen data) 1) (= (bufget-u8 data 0) PUBMOTE_MAGIC)) {
             (var payload-len (- (buflen data) 1))

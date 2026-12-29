@@ -86,9 +86,7 @@
         (free rx-aht20)
         (setq humidity-exit-flag nil)
     } {
-        ; Park rather than return: spawn-with-restart would respawn this
-        ; every second, repeating the "No humidity sensor detected." dialog
-        ; at 1 Hz. Same pattern gnss-loop uses.
+        ; Park, as apply-config stops the loop through the exit flag.
         (dbg-warn "hum no sensor - parked")
         (loopwhile (not humidity-exit-flag) (sleep 1))
         (setq humidity-exit-flag nil)
