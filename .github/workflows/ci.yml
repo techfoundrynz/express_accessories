@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: express_accessories
+      - uses: actions/checkout@v7
+        with:
+          repository: vedderb/vesc_express
+          ref: c3b60968f4a0a87050a9270d36e7742a33d8d3bb
+          sparse-checkout: main/lispBM
+          path: vesc_express
+      - name: Install Qt QML compiler
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy qt6-declarative-dev-tools
+          echo /usr/lib/qt6/libexec >> "$GITHUB_PATH"
+      - run: make test
+        working-directory: express_accessories
+
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      GCC_VERSION: 15.2.0_20251204
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - uses: cachix/install-nix-action@v32
+      - uses: actions/cache@v6
+        id: vesc-tool
+        with:
+          path: vesc_tool.closure
+          key: vesc-tool-${{ hashFiles('.github/vesc_tool.nix') }}
+      - name: Build VESC Tool
+        if: steps.vesc-tool.outputs.cache-hit != 'true'
+        run: |
+          nix build -L -f .github/vesc_tool.nix -o result
+          nix-store --export $(nix-store -qR result) > vesc_tool.closure
+      - name: Install VESC Tool
+        run: |
+          path=$(nix-store --import < vesc_tool.closure | grep -- '-vesc_tool-' | tail -1)
+          echo "$path/bin" >> "$GITHUB_PATH"
+
+      - name: Install Espressif GCC
+        run: |
+          mkdir "$RUNNER_TEMP/gcc"
+          for t in xtensa riscv32; do
+            curl -sSfL "https://github.com/espressif/crosstool-NG/releases/download/esp-$GCC_VERSION/$t-esp-elf-$GCC_VERSION-x86_64-linux-gnu.tar.xz" | tar -xJ -C "$RUNNER_TEMP/gcc" &
+          done
+          wait
+      - uses: esp-rs/xtensa-toolchain@v1.7.0
+        with:
+          version: 1.95.0.0
+          buildtargets: esp32,esp32s3
+          override: false
+      - name: Put Espressif GCC first
+        run: |
+          echo "$RUNNER_TEMP/gcc/xtensa-esp-elf/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/gcc/riscv32-esp-elf/bin" >> "$GITHUB_PATH"
+
+      - run: make
+      - name: Check ESP32-S3 library sizes
+        run: python3 -m unittest -v test_native_led.NativeLedTests.test_s3_executable_size test_ssbms.NativeBmsTests.test_s3_native_image_size
+        working-directory: float_accessories/tests
+
+      - name: Collect packages
+        run: |
+          mkdir dist
+          v=$(cat float_accessories/version)
+          for f in float_accessories/*.vescpkg; do
+            n=$(basename "$f" .vescpkg)
+            cp "$f" "dist/$n-$v.vescpkg"
+          done
+          for l in lib_esp_led_strip lib_esp_led_strip_rs; do
+            cp $l/esp_led_strip.vescpkg "dist/${l#lib_}-$(cat $l/version).vescpkg"
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: dist
+          if-no-files-found: error

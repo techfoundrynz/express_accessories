@@ -1,0 +1,43 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version
+        run: |
+          v="v$(cat float_accessories/version)"
+          case "$GITHUB_REF_NAME" in
+            "$v"|"$v"-*) ;;
+            *) echo "Tag $GITHUB_REF_NAME does not match version $v"; exit 1;;
+          esac
+
+  packages:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: packages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: dist
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --draft $pre --title "$GITHUB_REF_NAME" --generate-notes
