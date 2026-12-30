@@ -554,6 +554,7 @@ Item {
                 id: innerSlider
                 Layout.fillWidth: true
                 implicitHeight: 36
+                wheelEnabled: false
                 from: sldRoot.from
                 to: sldRoot.to
                 stepSize: sldRoot.stepSize
@@ -935,7 +936,7 @@ Item {
         }
     }
 
-    // Hue + Saturation color picker (full strength, V = 1.0; RGBW pure white at S = 0%)
+    // Compact Hue + Saturation color picker (full strength, V = 1.0; RGBW pure white at S = 0%)
     component FaColorPicker: ColumnLayout {
         id: cpRoot
         property string label: ""
@@ -945,21 +946,10 @@ Item {
         property real sat: 0
         signal userChanged(int newRgb)
 
-        readonly property var presets: [
-            { name: "White",   rgb: 0xFFFFFF, lightText: false },
-            { name: "Red",     rgb: 0xFF0000, lightText: true  },
-            { name: "Orange",  rgb: 0xFF6A00, lightText: false },
-            { name: "Yellow",  rgb: 0xFFFF00, lightText: false },
-            { name: "Green",   rgb: 0x00FF00, lightText: false },
-            { name: "Cyan",    rgb: 0x00FFFF, lightText: false },
-            { name: "Blue",    rgb: 0x0040FF, lightText: true  },
-            { name: "Magenta", rgb: 0xFF00FF, lightText: false }
-        ]
-
         readonly property int previewRgb: colorValue === 0 ? 0xFFFFFF : container.hsvToRgbInt(hue, sat)
 
         Layout.fillWidth: true
-        spacing: 8
+        spacing: 4
 
         RowLayout {
             Layout.fillWidth: true
@@ -1008,75 +998,25 @@ Item {
             }
         }
 
-        // Preset swatch grid (big glove-friendly touch targets, Pure White first for RGBW)
-        GridLayout {
+        // Hue slider (0..360, compact single row, fixed label/value widths for aligned tracks)
+        RowLayout {
             Layout.fillWidth: true
-            columns: width >= 460 ? 8 : 4
-            columnSpacing: 8
-            rowSpacing: 8
+            implicitHeight: 40
+            spacing: 8
 
-            Repeater {
-                model: cpRoot.presets
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    implicitHeight: 40
-                    radius: theme.ctrlRadius
-                    readonly property bool selected: cpRoot.colorValue === modelData.rgb
-                    color: container.rgbIntToQtColor(modelData.rgb)
-                    border.width: selected ? 2.5 : 1
-                    border.color: selected ? theme.textPrimary : theme.inputBorder
-
-                    Rectangle {
-                        visible: parent.selected
-                        anchors.fill: parent
-                        anchors.margins: 3
-                        radius: theme.ctrlRadius - 3
-                        color: "transparent"
-                        border.width: 1.5
-                        border.color: modelData.lightText ? "#ffffff" : "#1a1a1a"
-                    }
-
-                    Text {
-                        visible: modelData.rgb === 0xFFFFFF
-                        anchors.centerIn: parent
-                        text: "White"
-                        color: "#1a1a1a"
-                        font.pixelSize: 12
-                        font.bold: true
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
-                            var rgb = modelData.rgb
-                            var hsv = container.rgbToHsv(rgb)
-                            cpRoot.hue = hsv.h
-                            cpRoot.sat = hsv.s
-                            cpRoot.colorValue = rgb
-                            cpRoot.userChanged(rgb)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Hue slider (0..360)
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 2
-
-            RowLayout {
-                Layout.fillWidth: true
-                Text { Layout.fillWidth: true; text: "Hue"; color: theme.textSecondary; font.pixelSize: 12; font.bold: true }
-                Text { text: Math.round(cpRoot.hue) + "°"; color: theme.textPrimary; font.pixelSize: 12; font.bold: true }
+            Text {
+                Layout.preferredWidth: 66
+                text: "Hue"
+                color: theme.textSecondary
+                font.pixelSize: 13
+                font.bold: true
             }
 
             Slider {
                 id: hueSld
                 Layout.fillWidth: true
-                implicitHeight: 34
+                implicitHeight: 40
+                wheelEnabled: false
                 from: 0; to: 360; stepSize: 1
                 value: cpRoot.hue
 
@@ -1133,26 +1073,36 @@ Item {
                     }
                 }
             }
+
+            Text {
+                Layout.preferredWidth: 46
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(cpRoot.hue) + "°"
+                color: theme.textPrimary
+                font.pixelSize: 13
+                font.bold: true
+            }
         }
 
-        // Saturation slider (0..100, 0% = Pure White)
-        ColumnLayout {
+        // Saturation slider (0..100, 0 = exact 0xFFFFFF Pure White)
+        RowLayout {
             Layout.fillWidth: true
-            spacing: 2
+            implicitHeight: 40
+            spacing: 8
 
-            RowLayout {
-                Layout.fillWidth: true
-                Text { Layout.fillWidth: true; text: "Saturation"; color: theme.textSecondary; font.pixelSize: 12; font.bold: true }
-                Text {
-                    text: Math.round(cpRoot.sat) <= 0 ? "0% (White)" : Math.round(cpRoot.sat) + "%"
-                    color: theme.textPrimary; font.pixelSize: 12; font.bold: true
-                }
+            Text {
+                Layout.preferredWidth: 66
+                text: "Saturation"
+                color: theme.textSecondary
+                font.pixelSize: 13
+                font.bold: true
             }
 
             Slider {
                 id: satSld
                 Layout.fillWidth: true
-                implicitHeight: 34
+                implicitHeight: 40
+                wheelEnabled: false
                 from: 0; to: 100; stepSize: 1
                 value: cpRoot.sat
 
@@ -1170,7 +1120,9 @@ Item {
                     width: Math.max(20, satSld.availableWidth)
                     height: 12
                     property real hueRef: cpRoot.hue
+                    property color borderCol: theme.inputBorder
                     onHueRefChanged: requestPaint()
+                    onBorderColChanged: requestPaint()
                     onWidthChanged: requestPaint()
                     onPaint: {
                         var ctx = getContext("2d")
@@ -1178,10 +1130,10 @@ Item {
                         var r = height / 2
                         ctx.save()
                         ctx.beginPath()
-                        ctx.moveTo(r, 0); ctx.lineTo(width - r, 0)
-                        ctx.arc(width - r, r, r, -Math.PI / 2, Math.PI / 2)
-                        ctx.lineTo(r, height)
-                        ctx.arc(r, r, r, Math.PI / 2, -Math.PI / 2)
+                        ctx.moveTo(r, 0.5); ctx.lineTo(width - r, 0.5)
+                        ctx.arc(width - r, r, r - 0.5, -Math.PI / 2, Math.PI / 2)
+                        ctx.lineTo(r, height - 0.5)
+                        ctx.arc(r, r, r - 0.5, Math.PI / 2, -Math.PI / 2)
                         ctx.closePath()
                         ctx.clip()
                         var g = ctx.createLinearGradient(0, 0, width, 0)
@@ -1190,6 +1142,15 @@ Item {
                         ctx.fillStyle = g
                         ctx.fillRect(0, 0, width, height)
                         ctx.restore()
+                        ctx.strokeStyle = borderCol
+                        ctx.lineWidth = 1
+                        ctx.beginPath()
+                        ctx.moveTo(r, 0.5); ctx.lineTo(width - r, 0.5)
+                        ctx.arc(width - r, r, r - 0.5, -Math.PI / 2, Math.PI / 2)
+                        ctx.lineTo(r, height - 0.5)
+                        ctx.arc(r, r, r - 0.5, Math.PI / 2, -Math.PI / 2)
+                        ctx.closePath()
+                        ctx.stroke()
                     }
                 }
 
@@ -1206,6 +1167,15 @@ Item {
                     }
                 }
             }
+
+            Text {
+                Layout.preferredWidth: 46
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(cpRoot.sat) <= 0 ? "White" : Math.round(cpRoot.sat) + "%"
+                color: theme.textPrimary
+                font.pixelSize: 13
+                font.bold: true
+            }
         }
 
         Text {
@@ -1220,6 +1190,22 @@ Item {
 
     // ---- Core Application State ----
     readonly property int bmsFaultBits: bmsStatusTemp >= 0 ? (bmsStatusTemp & 0x0F) : 0
+    readonly property string bmsStatusBadgeText: {
+        if (statusTimeout || bmsStatusTemp < 0) return "Unknown"
+        var parts = []
+        if ((bmsStatusTemp & 0x08) > 0) parts.push("Overcharge")
+        if ((bmsStatusTemp & 0x03) > 0) parts.push("Temp warning")
+        if ((bmsStatusTemp & 0x04) > 0) parts.push("Empty")
+        if ((bmsStatusTemp & 0x40) > 0) parts.push("SoC calibrating")
+        if ((bmsStatusTemp & 0x20) > 0) parts.push("Charging")
+        return parts.length > 0 ? parts.join(" · ") : "Healthy"
+    }
+    readonly property string bmsStatusBadgeKind: {
+        if (statusTimeout || bmsStatusTemp < 0) return "neutral"
+        if ((bmsStatusTemp & 0x0B) > 0) return "err"
+        if ((bmsStatusTemp & 0x44) > 0) return "warn"
+        return "ok"
+    }
     property int pubmotePairCode: -1
     property int pubmotePairingState: 0
     property bool pairingTimeout: false
@@ -4410,28 +4396,13 @@ Item {
                             }
                         }
 
-                        // ---- BMS Status (human-readable badges, no "BMS Error: 32") ----
+                        // ---- BMS Status (single human-readable badge, no "BMS Error: 32") ----
                         FaCard {
                             id: bmsStatusCard
                             visible: (owBmsEnabled || ssbmsUartSelected || ssbmsBleSelected) && bmsConnected === 1
                             title: "Battery / BMS"
-                            badgeText: statusTimeout || bmsStatusTemp < 0 ? "Unknown"
-                                : container.bmsFaultBits === 0 ? "Healthy" : "Fault (" + container.bmsFaultBits + ")"
-                            badgeKind: statusTimeout || bmsStatusTemp < 0 ? "neutral"
-                                : container.bmsFaultBits === 0 ? "ok" : "err"
-
-                            Flow {
-                                Layout.fillWidth: true
-                                spacing: 6
-                                visible: !statusTimeout && bmsStatusTemp >= 0
-
-                                FaBadge { visible: (bmsStatusTemp & 0x20) > 0; text: "Charging"; kind: "ok" }
-                                FaBadge { visible: (bmsStatusTemp & 0x04) > 0; text: "Empty"; kind: "warn" }
-                                FaBadge { visible: (bmsStatusTemp & 0x03) > 0; text: "Temp warning"; kind: "err" }
-                                FaBadge { visible: (bmsStatusTemp & 0x08) > 0; text: "Overcharge"; kind: "err" }
-                                FaBadge { visible: (bmsStatusTemp & 0x40) > 0; text: "SoC calibrating"; kind: "warn" }
-                                FaBadge { visible: bmsStatusTemp === 0; text: "Idle"; kind: "neutral" }
-                            }
+                            badgeText: container.bmsStatusBadgeText
+                            badgeKind: container.bmsStatusBadgeKind
 
                             GridLayout {
                                 Layout.fillWidth: true
@@ -4803,7 +4774,7 @@ Item {
                                     // Custom Colors (Front + Rear, shown when mode 11 is chosen for Riding/Idle/Startup)
                                     ColumnLayout {
                                         Layout.fillWidth: true
-                                        spacing: 12
+                                        spacing: 8
                                         visible: patternChosen(11)
 
                                         Rectangle {
@@ -4816,7 +4787,7 @@ Item {
                                             wrapMode: Text.WordWrap
                                             color: theme.textSecondary
                                             font.pixelSize: 12
-                                            text: "Front faces your direction of travel; rear is behind (they swap when riding backwards). Pure white (#FFFFFF) uses the white LEDs on RGBW strips."
+                                            text: "Front faces travel direction; rear is behind (they swap when riding backwards). Slide Saturation left for pure white (RGBW)."
                                         }
 
                                         FaColorPicker {
@@ -4845,7 +4816,7 @@ Item {
                                     // Effect Color (shown when Knight Rider mode 9 is chosen for Riding/Idle/Startup)
                                     ColumnLayout {
                                         Layout.fillWidth: true
-                                        spacing: 12
+                                        spacing: 8
                                         visible: patternChosen(9)
 
                                         Rectangle {
@@ -4856,7 +4827,7 @@ Item {
                                         FaColorPicker {
                                             id: ledEffectColorPicker
                                             label: "Effect color"
-                                            helpText: "Color for Knight Rider. Pure white (#FFFFFF) uses the white LEDs on RGBW strips."
+                                            helpText: "Color for Knight Rider. Slide Saturation left for pure white (RGBW)."
                                             colorValue: 0xFF0000
                                             onUserChanged: function(c) {
                                                 markDirty("led_effect_color", c)
