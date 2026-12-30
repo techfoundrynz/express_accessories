@@ -187,7 +187,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(read(newer, self.newer), [settings + new + "0000003203"])
 
     def split(self, speed=100, **values):
-        """What a config of zeros from 4.5 or before becomes, except for these values"""
+        """What a config of zeros from 4.5.0 or before becomes, except for these values"""
         both = {"led_color_front": 0xFFFFFF, "led_color_idle_front": 0xFFFFFF, "led_color_startup_front": 0xFFFFFF,
                 "led_color_rear": 0xFF0000, "led_color_idle_rear": 0xFF0000, "led_color_startup_rear": 0xFF0000}
         for name in "", "_idle", "_startup":
@@ -199,7 +199,7 @@ class ConfigTests(unittest.TestCase):
         """Each mode becomes the patterns and colors that it was."""
         white, red, green, blue = 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF
         solid, battery, rainbow, strobe, rave, knight_rider, felony = 0, 1, 5, 6, 7, 9, 10
-        front, rear, effect = 0x123456, 0x654321, 0xABCDEF  # 4.5 only
+        front, rear, effect = 0x123456, 0x654321, 0xABCDEF  # 4.5.0 only
         modes = {
             0: (solid, solid, white, red), 1: (battery, battery, white, red), 2: (solid, solid, 0x00FFFF, 0xFF00FF),
             3: (solid, solid, blue, green), 4: (solid, solid, 0xFFFF00, green), 5: (rainbow, rainbow, white, red),
@@ -213,7 +213,7 @@ class ConfigTests(unittest.TestCase):
         newer = struct.pack(">iBiii", 50, 3, front, rear, effect)
         script, expected = [], []
         for n in modes:
-            for version, table, rest, shared in (("4.4", in_4_4, b"", {}), ("4.5", modes, newer, {"speed": 50})):
+            for version, table, rest, shared in (("4.4", in_4_4, b"", {}), ("4.5.0", modes, newer, {"speed": 50})):
                 picks = [n, (n + 1) % 13, (n + 2) % 13]
                 button = n % 2
                 old = self.stored(self.wire(can_id=7, led_mode_button=button, **{x[0]: m for x, m in zip(names, picks)}))

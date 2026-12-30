@@ -80,10 +80,10 @@ fn store(data: &Data, wire: &Wire) -> bool {
     ok
 }
 
-/// Length of the newer settings in 4.5
+/// Length of the newer settings in 4.5.0
 const LEN_4_5: usize = 17;
 
-/// Up to 4.5 a mode was the pattern and the colors of both strips, often with the number
+/// Up to 4.5.0 a mode was the pattern and the colors of both strips, often with the number
 /// of what is now another pattern. Give each strip what it showed.
 fn split_modes(wire: &mut Wire, before_4_5: bool) {
     fn put<const N: usize>(wire: &mut Wire, at: usize, bytes: [u8; N]) {

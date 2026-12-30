@@ -23,7 +23,7 @@ FLOAT, INT, BYTE, PIN = range(4)
 # Never change these two, nor the order or kind of the settings in that length. New
 # settings go at the end of PARAMS.
 STORED_SIGNATURE, STORED_LEN = 0xCD643667, 302
-# What a mode of 4.5 and before set: the front and rear pattern, then their colors. Its
+# What a mode of 4.5.0 and before set: the front and rear pattern, then their colors. Its
 # speed was for all modes.
 MODE_FIELDS = [("led_mode", "led_mode_rear", "led_color_front", "led_color_rear", "led_effect_speed")]
 MODE_FIELDS += [(f"led_mode_{x}", f"led_mode_{x}_rear", f"led_color_{x}_front", f"led_color_{x}_rear",

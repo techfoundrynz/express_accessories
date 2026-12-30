@@ -187,7 +187,7 @@ their own, and use the speed of whichever of the three is in force.
 Anything unrecognised is Solid. The numbers are the order of `LED_PATTERNS` in
 `conf/gen_conf.py` and `PATTERNS` in `fa_led/src/lights.rs`.
 
-Up to 4.5 there was one *mode* for both strips, often with fixed colors, and the
+Up to 4.5.0 there was one *mode* for both strips, often with fixed colors, and the
 numbers meant something else. `split_modes` in `native/src/lib.rs` turns stored modes
 into the patterns and colors that show the same. An XML backup from those versions is
 not converted, so choose the patterns again after loading one.

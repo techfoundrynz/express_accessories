@@ -307,7 +307,7 @@ PARAMS = [
     ("led_effect_speed", "Effect Speed", (I, 25, 200, " %"), 100,
      "Speed of the moving LED patterns while riding. Flashing never gets faster than"
      " normal. Warnings and the brake light keep their speed."),
-    # 4.5 has a byte for the color theme here
+    # 4.5.0 has a byte for the color theme here
     ("led_mode_rear", "Rear Pattern", (E, LED_PATTERNS), 0,
      "Pattern while riding of the other strip. The brake light replaces it."),
     ("led_color_front", "Front Color", (I, 0, 0xFFFFFF, ""), 0xFFFFFF,
@@ -318,7 +318,7 @@ PARAMS = [
     ("led_color_footpad", "Footpad Color", (I, 0, 0xFFFFFF, ""), 0xFFFFFF,
      "Color of the footpad pattern."),
 
-    # Since 4.6. Up to 4.5 a mode was for both strips: see split_modes in
+    # Since 4.5.1. Up to 4.5.0 a mode was for both strips: see split_modes in
     # ../native/src/lib.rs.
     ("led_mode_idle_rear", "Rear Pattern Idle", (E, LED_PATTERNS), 5,
      "Rear pattern when idle."),
