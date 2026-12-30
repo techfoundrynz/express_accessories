@@ -179,9 +179,21 @@ list. `head` is the strip facing travel.
 | 8 | Rave Directional | solid white | fast rainbow, neon palette |
 | 9 | Knight Rider | red larson scanner, 1.0 s/sweep | red larson scanner, 1.0 s/sweep |
 | 10 | Felony | alternating red/blue halves | alternating red/blue halves |
-| 11 | Trans Pride | slow rainbow sweep | slow rainbow sweep |
+| 11 | Custom Colors | solid **Front Color** | solid **Rear Color** |
 
 Anything unrecognised falls back to White/Red.
+
+**Effect Speed** (25–200 %) changes the cycle time of modes 5 to 10, and of the footpad
+and button rainbow. A cycle does not get shorter than 334 ms, or than normal where that
+is less, so flashing never gets faster. **Color Theme** replaces the palette of the
+rainbows: modes 5, 7 and 8, the footpad and the button. **Effect Color** is the color of
+Knight Rider. None of them changes the brake light, the status bar or a warning.
+
+The three colors are shown at full strength, as brightness has settings of its own.
+Black counts as white, so a wrong value does not leave the board without lights.
+
+**Try** on the settings page shows a mode with the settings on the page for 10 seconds,
+on the front and rear, without storing them. It does nothing while riding.
 
 ### Animation speed, and strips of different lengths
 
@@ -224,7 +236,6 @@ two are accidentally pooled.
 | `Larson` | 1000 | mode 9 Knight Rider | *new rate* |
 | `Breathe` | 1056 | handtest, status "connecting" | spd 64 |
 | `Rainbow` | 4224 | mode 5, footpad, button | spd 32 |
-| `SlowRainbow` | 16896 | mode 11 trans pride | spd 8 |
 
 Only larson is a new rate — it is the one that could not be expressed as a speed
 at all. The rest are the rates the old `spd` values already produced (`period *

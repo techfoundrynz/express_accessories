@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 import struct
 
-from gen_conf import B, E, F, I, iter_params
+from gen_conf import B, E, F, I, LED_MODES, iter_params
 from pin_caps import TARGETS, valid_pins
 
 HERE = Path(__file__).resolve().parent
@@ -23,6 +23,7 @@ FLOAT, INT, BYTE, PIN = range(4)
 # Never change these two, nor the order or kind of the settings in that length. New
 # settings go at the end of PARAMS.
 STORED_SIGNATURE, STORED_LEN = 0xCD643667, 302
+MODE_FIELDS = ("led_mode", "led_mode_idle", "led_mode_startup")
 
 
 def layout():
@@ -76,6 +77,10 @@ def generate(out, vesc_tool_code=None):
              f"pub const FIELD_COUNT: usize = {len(fields)};",
              f"pub const STORED_SIGNATURE: u32 = {STORED_SIGNATURE:#x};",
              f"pub const STORED_LEN: usize = {STORED_LEN};",
+             "/// Where the LED modes are",
+             f"pub const LED_MODES: [usize; 3] = {[f[2] for f in fields if f[0] in MODE_FIELDS]};",
+             f"pub const CUSTOM_COLORS: u8 = {LED_MODES.index('Custom Colors')};",
+             f"pub const RAINBOW: u8 = {LED_MODES.index('Rainbow')};",
              f"pub const NAME_LEN: usize = {name_len};",
              f"pub const XML_LEN: usize = {len(xml)};",
              "/// Bit n is set if this chip has a usable GPIO n",

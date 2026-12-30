@@ -14,8 +14,11 @@
 ; overlay pixels, at the positions packed one per byte in highbeam-pos, mapped
 ; onto the configured min-max drive range.
 
-; The settings fa_led needs, in the order of Settings in ../fa_led/src/lights.rs. The
-; strips' segments go before them.
+; The settings fa_led needs, in the order of Settings in ../fa_led/src/lights.rs: first
+; the mode led-try shows, or -1, and these, then the strips' segments and the others.
+(def led-effect-keys '(
+    led-effect-speed led-color-theme led-color-front led-color-rear led-effect-color
+))
 (def led-setting-keys '(
     led-status-type led-front-type led-rear-type led-footpad-type
     led-status-white-output led-front-white-output led-rear-white-output led-footpad-white-output
@@ -228,11 +231,35 @@
         (if (eq (ix r 0) 'exit-error) (dbg-err (to-str r)))
         (setq led-setup-done t)
         ; Without strips fa_led still drives the PWM highbeams.
-        (ext-fa-led-setup (append
-            (if (and (eq (ix r 0) 'exit-ok) (ix r 1)) led-segs '(-1 -1 -1 -1 -1))
-            (map get-config led-setting-keys)))
+        (if (not (and (eq (ix r 0) 'exit-ok) (ix r 1))) (setq led-segs '(-1 -1 -1 -1 -1)))
+        (setq led-tried nil)
+        (led-configure)
     })
 )
+
+(defun led-configure () (ext-fa-led-setup (append
+    (or led-tried (cons -1 (map get-config led-effect-keys)))
+    led-segs
+    (map get-config led-setting-keys))))
+
+; From the page: show a mode with other effect settings for 10 seconds, storing nothing.
+; Not while riding. Mode -1 ends it. The LED loop does the work.
+(defun led-try (mode speed theme front rear effect)
+    (setq led-try-next (list mode speed theme front rear effect)))
+
+(defun led-try-tick () {
+    (var next led-try-next)
+    (if next {
+        (setq led-try-next nil)
+        (setq led-tried (if (>= (ix next 0) 0) next))
+        (setq led-try-start (systime))
+        (led-configure)
+    })
+    (if (and led-tried (> (secs-since led-try-start) 10.0)) {
+        (setq led-tried nil)
+        (led-configure)
+    })
+})
 
 (defun led-teardown () {
     (setq led-setup-done nil)
@@ -366,6 +393,7 @@
             (led-load-rate)
             (setq led-reinit-flag nil)
         })
+        (led-try-tick)
         (led-tick)
         (if (dbg-active DBG-LED) (led-dbg-report))
         (led-tick-pace t-start)

@@ -12,7 +12,10 @@ mod bms;
 mod config;
 mod protocol;
 
-use config::{pin_from, valid_pin, Data, Field, Slot, Symbols, Wire, CONFIG_LEN, STORED_LEN, STORED_SIGNATURE, XML_LEN};
+use config::{
+    pin_from, valid_pin, Data, Field, Slot, Symbols, Wire, CONFIG_LEN, CUSTOM_COLORS, LED_MODES,
+    RAINBOW, STORED_LEN, STORED_SIGNATURE, XML_LEN,
+};
 use core::ffi::{c_int, c_void};
 use vesc_express::{extensions, library_state, vesc, Error, LibInfo, Mutex, Value, Zeroed};
 
@@ -85,10 +88,20 @@ fn start(state: &Mutex<Config>, data: &'static Data) {
     if read(&mut stored.old, 0, STORED_LEN) && stored.old[..4] == STORED_SIGNATURE.to_be_bytes() {
         wire[4..STORED_LEN].copy_from_slice(&stored.old[4..STORED_LEN]);
         // Another version may have stored fewer or more of the newer settings
+        let mut len = 0;
         if read(&mut stored.mark, OLD_WORDS, 4) && stored.mark & 0xFFFF_0000 == NEW_MARK {
-            let len = (stored.mark as usize & 0xFFFF).min(NEW_LEN);
+            len = (stored.mark as usize & 0xFFFF).min(NEW_LEN);
             if read(&mut stored.new, OLD_WORDS + 1, len) {
                 wire[STORED_LEN..][..len].copy_from_slice(&stored.new[..len]);
+            }
+        }
+        if len == 0 {
+            // Up to 4.4 this number was Trans Pride, a slow rainbow
+            for offset in LED_MODES {
+                match wire.get_mut(offset) {
+                    Some(mode) if *mode == CUSTOM_COLORS => *mode = RAINBOW,
+                    _ => {}
+                }
             }
         }
     } else {
