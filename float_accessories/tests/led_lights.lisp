@@ -418,6 +418,17 @@
 (expect (brake 0.2 -26.0) flashing)
 (expect (brake 0.9 -5.0) flashing)
 (expect (brake 0.2 -5.0) bright)
+; Going backwards, the other end brakes, and the front pattern is behind
+(ride 3 0.0)
+(setq rpm -1500.0) (after 0.05) (after 0.3)
+(expect (list (color 1) (color 2)) '(0x000000FFu32 0x00FFFFFFu32))
+(brake 0.05 -5.0)
+(expect (assoc looks 1) bright)
+(brake 0.2 -5.0)
+(expect (list (assoc looks 1) (color 2)) (list flashing 0x00FFFFFFu32))
+(setq tot-current 0.0) (after 0.5)
+(setq rpm 1500.0) (after 0.05) (after 0.3)
+(expect (brake 0.3 0.0) off)
 ; Not in the flywheel mode, or when it is switched off
 (setq state 5) (after 0.05)
 (expect (color 2) 0x000000FFu32)
