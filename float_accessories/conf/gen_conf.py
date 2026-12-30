@@ -23,6 +23,8 @@ COLOR_THEMES = [
     "Standard", "Rainbow", "Fire", "Ocean", "Neon", "Sunset", "Party", "Ice",
     "Christmas", "Pastel", "Sakura",
 ]
+# BRAKE_ in ../fa_led/src/lights.rs
+BRAKE_STYLES = ["Standard", "Bright", "Flash Then Bright", "Flashing", "Flash On Hard Braking"]
 COLOR_ORDERS = ["GRB", "RGB", "GRBW", "RGBW"]
 WHITE_OUTPUTS = ["RGB + W", "W only", "RGB only"]
 # One enum per strip doubles as the enable switch and the wire timing of
@@ -346,6 +348,11 @@ PARAMS = [
      "Colors of Rainbow, Rave, Waves and Fire when idle."),
     ("led_color_theme_startup", "Color Theme Startup", (E, COLOR_THEMES), 0,
      "Colors of Rainbow, Rave, Waves and Fire during startup."),
+    ("led_brake_light_style", "Brake Light Style", (E, BRAKE_STYLES), 0,
+     "Standard is red at the normal brightness, the others use Max"
+     " Brightness."),
+    ("led_brake_light_hard_amps", "Hard Braking Current", (F, -100.0, 0.0, 1.0, " A"), -25.0,
+     "Motor current below which the style Flash On Hard Braking flashes."),
 ]
 
 GROUPS = [
@@ -368,6 +375,7 @@ GROUPS = [
                      "led_mode_button", "led_color_button", "led_mode_status",
                      "::sep::Behavior", "led_mall_grab_enabled",
                      "led_brake_light_enabled", "led_brake_light_min_amps",
+                     "led_brake_light_style", "led_brake_light_hard_amps",
                      "idle_timeout", "idle_timeout_shutoff",
                      "::sep::Brightness", "led_brightness",
                      "led_brightness_highbeam", "led_brightness_idle",

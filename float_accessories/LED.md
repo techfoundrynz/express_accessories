@@ -231,13 +231,14 @@ identity of a pattern's set, and every strip showing that pattern joins the set
 whatever its length.
 
 Every pattern in `fa_led/src/lights.rs` therefore has one cycle time, used wherever
-that pattern is drawn: the footpad and button rainbow share it with the front and rear one, and the
-brake light with the status bar's pushback alarm. No two patterns share a number, so no
+that pattern is drawn: the footpad and button rainbow share it with the front and rear one.
+No two patterns share a number, so no
 two are accidentally pooled.
 
 | Look | ms | Pattern | Was |
 |---|---|---|---|
-| `Alarm` | 176 | brake light, pushback alarm | spd 24 |
+| `Alarm` | 176 | pushback alarm | spd 24 |
+| `BrakeFlash` | 340 | brake light, in the styles that flash | |
 | `Strobe` | 211 | Strobe | spd 20 |
 | `Rave` | 614 | Rave | spd 220 |
 | `Felony` | 792 | Felony | spd 4 |
@@ -294,7 +295,11 @@ Two overrides run after that chain:
 
 - **Brake light** — enabled, riding, not flywheel, motor current at or below
   **Brake Light Min Current** (default −4 A), and *Freeze While Riding* off →
-  the tail strobes red.
+  the tail is red. **Brake Light Style** chooses how: at the normal brightness
+  (`Standard`), at **Max Brightness** (`Bright`), with three flashes first, always
+  flashing, or flashing at or below **Hard Braking Current**. It flashes three times a
+  second and is never black in between. It stays on for 0.4 s, and only starts with
+  flashes again after a second without braking.
 - **Charging display** — battery gauge on both strips, pulsing.
 
 **Freeze While Riding** (`led_update_not_running`), when on, drops the front and

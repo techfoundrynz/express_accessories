@@ -138,7 +138,8 @@ impl Segment {
                 let full = if self.spd != 0 { 140 + triangle(ph / 8) * 115 / 255 } else { 255 };
                 (along, if i < (n * val).div_ceil(255) { full } else { 0 })
             }
-            FX_STROBE => (ph / 64 * 61, lit(ph / 64 & 1 != 0)), // new hue per flash
+            // New hue per flash. It starts lit, as a warning should show at once.
+            FX_STROBE => (ph / 64 * 61, if ph / 64 & 1 == 0 { 255 } else { 255 - self.fx_val as u32 }),
             FX_FELONY => {
                 let swap = ph / 48 & 1 != 0;
                 color = if (i < n / 2) == swap { 0x0000FF } else { 0xFF0000 };

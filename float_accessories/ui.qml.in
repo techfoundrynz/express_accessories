@@ -1440,6 +1440,7 @@ Item {
     // ---- LED Effect Try Preview (10s live preview on board without saving) ----
     property int ledTryState: 0       // 0 Riding, 1 Idle, 2 Startup
     property bool ledTryActive: false
+    property bool ledTryBrake: false  // Riding, with the brake light now and then
     property int ledTrySecondsLeft: 0
     property double ledTryLastSentMs: 0
     property bool ledTryPending: false
@@ -1493,11 +1494,12 @@ Item {
     }
 
     function buildLedTryCmd() {
-        var scene = ledScenes[ledTryState]
+        var scene = ledTryBrake ? ledRiding : ledScenes[ledTryState]
         var values = []
         for (const light of [scene.front, scene.rear]) values.push(light.currentIndex, light.colorValue)
-        values.push(scene.speed, scene.colorTheme)
+        values.push(scene.speed, scene.colorTheme, ledTryBrake ? 1 : 0)
         for (const light of [ledFootpad, ledButton]) values.push(light.currentIndex, light.colorValue)
+        values.push(ledBrakeLightStyle.currentIndex)
         return "(led-try " + values.map(v => Math.round(v)).join(" ") + ")"
     }
 
@@ -1535,7 +1537,7 @@ Item {
         ledTryThrottleTimer.stop()
         ledTryCountdownTimer.stop()
         if (sendStopCmd && wasActive && !statusTimeout) {
-            sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(led-try -1 0 0 0 0 0 0 0 0 0)")
+            sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(led-try -1 0 0 0 0 0 0 0 0 0 0 0)")
         }
     }
 
@@ -2146,6 +2148,8 @@ Item {
             ledMallGrabEnabled.checked = rBool("led_mall_grab_enabled")
             ledBrakeLightEnabled.checked = rBool("led_brake_light_enabled")
             ledBrakeLightMinAmps.value = rDbl("led_brake_light_min_amps")
+            ledBrakeLightStyle.currentIndex = rEnum("led_brake_light_style")
+            ledBrakeLightHardAmps.value = rDbl("led_brake_light_hard_amps")
             idleTimeout.value = rInt("idle_timeout")
             idleTimeoutShutoff.value = rInt("idle_timeout_shutoff")
             ledBrightnessSlider.value = rDbl("led_brightness")
@@ -4716,6 +4720,7 @@ Item {
                                             ? ("Stop (" + ledTrySecondsLeft + "s)")
                                             : ("Try " + ledTryStateName() + ": " + sceneName(ledScenes[ledTryState]))
                                         onClicked: {
+                                            ledTryBrake = false
                                             if (ledTryActive) stopLedTry(true)
                                             else sendLedTryNow()
                                         }
@@ -4826,7 +4831,7 @@ Item {
                                     FaSwitchRow {
                                         id: ledBrakeLightEnabled
                                         label: "Brake light"
-                                        helpText: "Strobe the rear strip red while braking"
+                                        helpText: "Show red at the rear while braking"
                                         checked: true
                                         onUserToggled: function(v) { markDirty("led_brake_light_enabled", v) }
                                     }
@@ -4852,8 +4857,44 @@ Item {
                                             anchors.left: parent.left
                                             anchors.right: parent.right
                                             anchors.leftMargin: 18
-                                            spacing: 4
+                                            spacing: 8
 
+                                            Text { text: "Style"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
+                                            FaComboBox {
+                                                id: ledBrakeLightStyle
+                                                model: ["Standard", "Bright", "Flash, then bright", "Flashing", "Bright, flash on hard braking"]
+                                                onActivated: {
+                                                    markDirty("led_brake_light_style", currentIndex)
+                                                    scheduleLedTryUpdate()
+                                                }
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true; wrapMode: Text.WordWrap
+                                                color: theme.textSecondary; font.pixelSize: 12
+                                                text: ledBrakeLightStyle.currentIndex === 0
+                                                    ? "Red at your normal brightness. Hard to see if the rear is already red."
+                                                    : "Uses Max brightness."
+                                            }
+                                            FaButton {
+                                                Layout.fillWidth: true
+                                                variant: ledTryActive ? "danger" : "outline"
+                                                enabled: ledTryActive || ledTryCanStart
+                                                text: ledTryActive ? ("Stop (" + ledTrySecondsLeft + "s)") : "Try brake light"
+                                                onClicked: {
+                                                    ledTryBrake = !ledTryActive
+                                                    if (ledTryActive) stopLedTry(true)
+                                                    else sendLedTryNow()
+                                                }
+                                            }
+
+                                            FaSpinBox {
+                                                id: ledBrakeLightHardAmps
+                                                visible: ledBrakeLightStyle.currentIndex === 4
+                                                label: "Hard braking current"
+                                                helpText: "Range -100 to 0 A. It flashes below this."
+                                                from: -100; to: 0; step: 1; decimals: 0; value: -25; suffix: " A"
+                                                onUserChanged: function(v) { markDirty("led_brake_light_hard_amps", v) }
+                                            }
                                             FaSpinBox {
                                                 id: ledBrakeLightMinAmps
                                                 label: "Brake trigger current"
@@ -7201,6 +7242,8 @@ Item {
         mCustomConf.updateParamBool("led_mall_grab_enabled", paramVal("led_mall_grab_enabled", ledMallGrabEnabled.checked))
         mCustomConf.updateParamBool("led_brake_light_enabled", paramVal("led_brake_light_enabled", ledBrakeLightEnabled.checked))
         mCustomConf.updateParamDouble("led_brake_light_min_amps", paramVal("led_brake_light_min_amps", ledBrakeLightMinAmps.value))
+        mCustomConf.updateParamEnum("led_brake_light_style", paramVal("led_brake_light_style", ledBrakeLightStyle.currentIndex))
+        mCustomConf.updateParamDouble("led_brake_light_hard_amps", paramVal("led_brake_light_hard_amps", ledBrakeLightHardAmps.value))
         mCustomConf.updateParamInt("idle_timeout", paramVal("idle_timeout", Math.round(idleTimeout.value)))
         mCustomConf.updateParamInt("idle_timeout_shutoff", paramVal("idle_timeout_shutoff", Math.round(idleTimeoutShutoff.value)))
         mCustomConf.updateParamDouble("led_brightness", paramVal("led_brightness", ledBrightnessSlider.value))

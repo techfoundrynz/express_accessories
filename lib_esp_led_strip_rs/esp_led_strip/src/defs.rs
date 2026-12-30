@@ -13,7 +13,7 @@ pub const FX_RAINBOW: u8 = 5;
 pub const FX_SPARKLE: u8 = 6;
 pub const FX_COMET: u8 = 7;
 pub const FX_GAUGE: u8 = 8; // fill by the fx_val param; battery gradient when color = 0
-pub const FX_STROBE: u8 = 9; // hard on/off flash
+pub const FX_STROBE: u8 = 9; // hard on/off flash; the fx_val param is how much darker off is, 255 is black
 pub const FX_LARSON: u8 = 10; // bouncing eye with tail (knight rider)
 pub const FX_FELONY: u8 = 11; // halves alternate red/blue
 pub const FX_THEATER: u8 = 12; // marquee - every third pixel, marching

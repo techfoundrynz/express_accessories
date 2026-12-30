@@ -538,7 +538,7 @@ Item {
                                     // One slider whose meaning comes from the effect.
                                     Label { text: "" }
                                     Label {
-                                        text: "What this does depends on the effect: the fill on Gauge, the mode on Turn signal (0 off, then left / right / hazard x solid / blink / sweep, 1-9). Other effects ignore it."
+                                        text: "What this does depends on the effect: the fill on Gauge, how dark Strobe gets, the mode on Turn signal (0 off, then left / right / hazard x solid / blink / sweep, 1-9). Other effects ignore it."
                                         font.italic: true
                                         wrapMode: Text.WordWrap
                                         Layout.fillWidth: true

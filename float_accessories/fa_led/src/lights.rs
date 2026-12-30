@@ -78,6 +78,7 @@ enum Show {
     // Not to choose
     Breathe,
     Alarm,
+    BrakeFlash,
     /// The half of the bar next to the pressed pad
     CyanHalf,
     RedHalf,
@@ -96,7 +97,7 @@ const CHOSEN: u32 = 1;
 
 // The LED library keeps strips that share a cycle time in step, so each pattern has a
 // time of its own. At 60 fps a cycle needs at least 100 ms to look right.
-static LOOKS: [Look; 24] = [
+static LOOKS: [Look; 25] = [
     look(FX_OFF, 0, 0, 32, 0),
     solid(0xFF0000),
     solid(CHOSEN),
@@ -114,6 +115,7 @@ static LOOKS: [Look; 24] = [
     look(FX_HEARTBEAT, 0, CHOSEN, 0, 1040),
     look(FX_BREATHE, 0, 0x0000FF, 0, 1056),
     look(FX_STROBE, 0, 0xFF0000, 0, 176),
+    look(FX_STROBE, 0, 0xFF0000, 0, BRAKE_CYCLE),
     look(FX_TURN, 0, 0x00FFFF, 0, 0),
     look(FX_TURN, 0, 0xFF0000, 0, 0),
     look(FX_GAUGE, 0, 0, 0, 0),
@@ -139,6 +141,20 @@ const FOOTPAD_DELAY: f32 = 0.25;
 const RIDING_HOLD: f32 = 1.0;
 const RIDING_ERPM: f32 = 250.0;
 
+/// The brake light, in seconds unless noted. It stays on for a moment, so small
+/// corrections do not make it flicker.
+const BRAKE_HOLD: f32 = 0.4;
+/// Without braking for this long, the next time starts with flashes
+const BRAKE_REST: f32 = 1.0;
+/// Three flashes. Three a second is what is safe for most people.
+const BRAKE_FLASHES: f32 = 1.0;
+const BRAKE_CYCLE: u16 = 340; // ms
+
+const BRAKE_STANDARD: i32 = 0;
+const BRAKE_FLASH_FIRST: i32 = 2;
+const BRAKE_FLASHING: i32 = 3;
+const BRAKE_FLASH_HARD: i32 = 4;
+
 const STATE_WHEELSLIP: i32 = 3;
 const STATE_UPSIDE_DOWN: i32 = 4;
 const STATE_FLYWHEEL: i32 = 5;
@@ -149,8 +165,8 @@ const HIGHBEAM_PWM: i32 = 1;
 const HIGHBEAM_EMBEDDED: i32 = 2;
 
 /// Numbers of settings, as below
-pub const INTS: usize = 51;
-pub const FLOATS: usize = 7;
+pub const INTS: usize = 53;
+pub const FLOATS: usize = 8;
 
 /// What one strip is set to show
 #[repr(C)]
@@ -175,8 +191,12 @@ pub struct Scene {
 pub struct Settings {
     /// Shown instead of the others, but not while riding. Front pattern -1 for none.
     pub trial: Scene,
+    /// Brake now and then while trying
+    pub trial_brake: i32,
     pub footpad: Choice,
     pub button: Choice,
+    /// BRAKE_
+    pub brake_style: i32,
     /// Segment of each strip, -1 when it has none
     pub segment: [i32; STRIPS],
     /// Status, front, rear and footpad
@@ -197,6 +217,7 @@ pub struct Settings {
     pub highbeam_min: [f32; 2],
     pub highbeam_max: [f32; 2],
     pub brake_amps: f32,
+    pub hard_brake_amps: f32,
     pub max_brightness: f32,
     /// How much of a strip's brightness is left when its highbeam is on
     pub highbeam_dim: f32,
@@ -331,6 +352,11 @@ pub struct Lights {
     idle: f32,
     both_pads: f32,
     riding: f32,
+    /// Since the first moment of braking, the last one, and the last one of hard braking
+    brake_start: f32,
+    brake_end: f32,
+    hard_brake_end: f32,
+    trying_brake: f32,
 }
 
 impl Lights {
@@ -343,7 +369,15 @@ impl Lights {
 
     /// Returns what changed. dt and uptime are in seconds.
     pub fn tick(&mut self, s: &Settings, input: &mut Inputs, dt: f32, uptime: f32) -> u32 {
-        for age in [&mut self.idle, &mut self.both_pads, &mut self.riding] {
+        for age in [
+            &mut self.idle,
+            &mut self.both_pads,
+            &mut self.riding,
+            &mut self.brake_start,
+            &mut self.brake_end,
+            &mut self.hard_brake_end,
+            &mut self.trying_brake,
+        ] {
             *age += dt;
         }
         for age in [&mut self.direction_change, &mut self.press] {
@@ -424,6 +458,7 @@ impl Lights {
         }
 
         // ---- Appearance
+        let brake = self.track_brake(s, input, trying);
         let battery = byte(input.battery);
         let gauge = if input.charging { ChargingGauge } else { Gauge };
         // With the color, for the patterns that have a chosen one
@@ -460,12 +495,11 @@ impl Lights {
                     look => look,
                 })
             };
-            if s.brake_light == 1
-                && input.running()
-                && input.state != STATE_FLYWHEEL
-                && input.current <= s.brake_amps
-            {
-                tail = (Alarm, 0);
+            if let Some(show) = brake {
+                tail = (show, 0);
+                if s.brake_style != BRAKE_STANDARD {
+                    level[if forward { REAR } else { FRONT }] = byte(s.max_brightness);
+                }
             }
             let [front, rear] = if forward { [head, tail] } else { [tail, head] };
             (show[FRONT], color[FRONT]) = front;
@@ -503,6 +537,10 @@ impl Lights {
             if want.effect == FX_GAUGE || want.effect == FX_TURN {
                 want.value = value[strip];
             }
+            if want.effect == FX_STROBE {
+                // How dark it gets between flashes. Never black for the brake light.
+                want.value = if show[strip] == BrakeFlash { 180 } else { 255 };
+            }
             if want.segment >= 0 && (self.resend || self.output.looks[strip] != want) {
                 self.output.looks[strip] = want;
                 changes |= 1 << strip;
@@ -514,6 +552,37 @@ impl Lights {
         self.output.mall_grab = self.mall_grab;
         self.resend = false;
         changes
+    }
+
+    /// What the brake light shows, if it is on
+    fn track_brake(&mut self, s: &Settings, input: &Inputs, trying: bool) -> Option<Show> {
+        let trying = trying && s.trial_brake == 1;
+        if !trying || self.trying_brake > 4.0 {
+            self.trying_brake = 0.0;
+        }
+        let riding = s.brake_light == 1 && input.running() && input.state != STATE_FLYWHEEL;
+        if !riding && !trying {
+            self.brake_end = f32::INFINITY;
+            self.hard_brake_end = f32::INFINITY;
+            return None;
+        }
+        let try_now = self.trying_brake > 0.5 && self.trying_brake < 3.0;
+        if if trying { try_now } else { input.current <= s.brake_amps } {
+            if self.brake_end > BRAKE_REST {
+                self.brake_start = 0.0;
+            }
+            self.brake_end = 0.0;
+        }
+        if if trying { try_now } else { input.current <= s.hard_brake_amps } {
+            self.hard_brake_end = 0.0;
+        }
+        let flash = match s.brake_style {
+            BRAKE_FLASH_FIRST => self.brake_start < BRAKE_FLASHES,
+            BRAKE_FLASHING => true,
+            BRAKE_FLASH_HARD => self.hard_brake_end < BRAKE_FLASHES,
+            _ => false,
+        };
+        (self.brake_end < BRAKE_HOLD).then_some(if flash { BrakeFlash } else { Red })
     }
 
     fn track_direction(&mut self, input: &Inputs) {

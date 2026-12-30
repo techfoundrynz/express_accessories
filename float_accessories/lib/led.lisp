@@ -19,6 +19,7 @@
 ; and the others.
 (def led-shared-keys '(
     led-mode-footpad led-color-footpad led-mode-button led-color-button
+    led-brake-light-style
 ))
 (def led-setting-keys '(
     led-status-type led-front-type led-rear-type led-footpad-type
@@ -36,7 +37,7 @@
     idle-timeout idle-timeout-shutoff
     led-front-highbeam-min led-rear-highbeam-min
     led-front-highbeam-max led-rear-highbeam-max
-    led-brake-light-min-amps led-max-brightness led-dim-on-highbeam-ratio
+    led-brake-light-min-amps led-brake-light-hard-amps led-max-brightness led-dim-on-highbeam-ratio
 ))
 
 ; A setting of one strip, e.g. (strip-config "front" "pin")
@@ -247,15 +248,15 @@
 )
 
 (defun led-configure () (ext-fa-led-setup (append
-    (or led-tried (append '(-1 0 0 0 0 0) (map get-config led-shared-keys)))
+    (or led-tried (append '(-1 0 0 0 0 0 0) (map get-config led-shared-keys)))
     led-segs
     (map get-config led-setting-keys))))
 
 ; From the page: show other settings for 10 seconds, storing nothing. Not while riding.
-; Front pattern -1 ends it. The LED loop does the work.
-(defun led-try (front front-color rear rear-color speed theme footpad footpad-color button button-color)
-    (setq led-try-next (list front front-color rear rear-color speed theme
-        footpad footpad-color button button-color)))
+; Front pattern -1 ends it, brake 1 also shows the brake light. The LED loop does the work.
+(defun led-try (front front-color rear rear-color speed theme brake footpad footpad-color button button-color brake-style)
+    (setq led-try-next (list front front-color rear rear-color speed theme brake
+        footpad footpad-color button button-color brake-style)))
 
 (defun led-try-tick () {
     (var next led-try-next)
