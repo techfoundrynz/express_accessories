@@ -47,7 +47,7 @@
 (defun lights-setup (segs settings) {
     (setq led-segs segs)
     (setq light-settings settings)
-    (ext-fa-led-setup (append '(-1 0 0 0 0 0 0) (map light-setting led-shared-keys) segs (map light-setting led-setting-keys)))
+    (ext-fa-led-setup (append '(-1 0 0 0 0 0) (map light-setting led-shared-keys) segs (map light-setting led-setting-keys)))
 })
 (def light-settings nil)
 (defun light-setting (key) (or (assoc light-settings key) (assoc light-defaults key) 0))

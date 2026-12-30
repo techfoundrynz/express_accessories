@@ -164,20 +164,20 @@ which highbeam lights.
 ## 5. Patterns
 
 Riding, idle and startup each have a pattern and a color for the front and for the
-rear, an **Effect Speed** and a **Color Theme**. *Front* is the strip that faces the
+rear, and an **Effect Speed**. *Front* is the strip that faces the
 direction of travel. The footpad strip and the button have a pattern and a color of
-their own, and use the speed and theme of whichever of the three is in force.
+their own, and use the speed of whichever of the three is in force.
 
 | # | Pattern | Shows | Colors |
 |---|---|---|---|
 | 0 | Solid | one color | own |
 | 1 | Battery | battery gauge; Solid on the front and rear without battery data | red to green |
 | 2 | Comet | a dot with a tail of two thirds of the strip, end to end | own |
-| 3 | Waves | slow overlapping waves | theme, or ocean |
-| 4 | Fire | flames | theme, or lava |
-| 5 | Rainbow | slow rainbow | theme, or RGBW |
+| 3 | Waves | slow overlapping waves | own |
+| 4 | Fire | flames, which get lighter where they are hot | own |
+| 5 | Rainbow | slow rainbow | rainbow |
 | 6 | Strobe | flashing | own |
-| 7 | Rave | fast rainbow | theme, or neon |
+| 7 | Rave | fast rainbow | neon |
 | 8 | Sparkle | random pixels | own |
 | 9 | Knight Rider | the same, there and back | own |
 | 10 | Felony | alternating halves | red and blue |

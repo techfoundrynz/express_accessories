@@ -22,7 +22,7 @@ pub const FX_WAVES: u8 = 14; // overlapping slow waves (pacifica-like)
 pub const FX_CANDLE: u8 = 15; // warm uneven flicker
 pub const FX_HEARTBEAT: u8 = 16; // thump-thump double pulse
 pub const FX_TURN: u8 = 17; // turn signal - the fx_val param selects the mode (see below)
-pub const FX_FIRE: u8 = 18; // flames: brighter pixels are further along the palette
+pub const FX_FIRE: u8 = 18; // flames: hot pixels go past the colour, so orange turns yellow
 
 // Turn-signal modes for FX_TURN, in the segment's fx_val. The strip splits at its
 // centre; a mode picks a side and a style. (mode - 1) / 3 is the side and

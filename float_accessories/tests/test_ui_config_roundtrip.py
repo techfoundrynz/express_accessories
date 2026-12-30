@@ -185,7 +185,7 @@ def build_node_harness():
         "  updateParamEnum(k, v) { store[k] = v; },",
         "};",
         "const light = () => ({ currentIndex: 0, colorValue: 0, hue: 0, sat: 0 });",
-        "const scene = suffix => ({ suffix, front: light(), rear: light(), speed: 0, colorTheme: 0 });",
+        "const scene = suffix => ({ suffix, front: light(), rear: light(), speed: 0 });",
         "const ledRiding = scene(''), ledIdle = scene('_idle'), ledStartup = scene('_startup');",
         "const ledFootpad = light(), ledButton = light();",
         "const ledScenes = [ledRiding, ledIdle, ledStartup];",
@@ -312,19 +312,16 @@ assert.equal(darkHsv.s, 75);
             ("led_color_front", "ledRiding.front.colorValue = 65535; markDirty('led_color_front', 65535);", 65535),
             ("led_color_rear", "ledRiding.rear.colorValue = 16738816; markDirty('led_color_rear', 16738816);", 16738816),
             ("led_effect_speed", "ledRiding.speed = 145; markDirty('led_effect_speed', 145);", 145),
-            ("led_color_theme", "ledRiding.colorTheme = 6; markDirty('led_color_theme', 6);", 6),
             ("led_mode_idle", "ledIdle.front.currentIndex = 3; markDirty('led_mode_idle', 3);", 3),
             ("led_mode_idle_rear", "ledIdle.rear.currentIndex = 12; markDirty('led_mode_idle_rear', 12);", 12),
             ("led_color_idle_front", "ledIdle.front.colorValue = 65535; markDirty('led_color_idle_front', 65535);", 65535),
             ("led_color_idle_rear", "ledIdle.rear.colorValue = 16738816; markDirty('led_color_idle_rear', 16738816);", 16738816),
             ("led_effect_speed_idle", "ledIdle.speed = 145; markDirty('led_effect_speed_idle', 145);", 145),
-            ("led_color_theme_idle", "ledIdle.colorTheme = 6; markDirty('led_color_theme_idle', 6);", 6),
             ("led_mode_startup", "ledStartup.front.currentIndex = 3; markDirty('led_mode_startup', 3);", 3),
             ("led_mode_startup_rear", "ledStartup.rear.currentIndex = 12; markDirty('led_mode_startup_rear', 12);", 12),
             ("led_color_startup_front", "ledStartup.front.colorValue = 65535; markDirty('led_color_startup_front', 65535);", 65535),
             ("led_color_startup_rear", "ledStartup.rear.colorValue = 16738816; markDirty('led_color_startup_rear', 16738816);", 16738816),
             ("led_effect_speed_startup", "ledStartup.speed = 145; markDirty('led_effect_speed_startup', 145);", 145),
-            ("led_color_theme_startup", "ledStartup.colorTheme = 6; markDirty('led_color_theme_startup', 6);", 6),
             ("led_mode_footpad", "ledFootpad.currentIndex = 2; markDirty('led_mode_footpad', 2);", 2),
             ("led_color_footpad", "ledFootpad.colorValue = 255; markDirty('led_color_footpad', 255);", 255),
             ("led_mode_button", "ledButton.currentIndex = 1; markDirty('led_mode_button', 1);", 1),
@@ -461,7 +458,7 @@ ledTryState = 0;
 assert.equal(ledTryCanStart, true);
 assert.equal(sendLedTryNow(), true);
 assert.equal(sentCodes.length, 1);
-assert.equal(sentCodes[0], PFX + '(led-try 0 16777215 7 16711680 100 0 0 5 16777215 5 16777215 0)');
+assert.equal(sentCodes[0], PFX + '(led-try 0 16777215 7 16711680 100 0 5 16777215 5 16777215 0)');
 assert.equal(ledTryActive, true);
 assert.equal(ledTrySecondsLeft, 10);
 assert.equal(dirtyCount, 0, 'Try must never mark settings dirty');
@@ -480,8 +477,7 @@ assert.equal(sentCodes.length, 1, 'throttled inside 200ms');
 assert.equal(ledTryThrottleTimer.running, true);
 assert.equal(ledTryThrottleTimer.interval, 150);
 
-fakeNow += 60; // still within 200ms window, update front color & theme
-ledRiding.colorTheme = 4;
+fakeNow += 60; // still within 200ms window, update front color
 ledRiding.front.colorValue = 0x00FFFF; // 65535
 scheduleLedTryUpdate();
 assert.equal(sentCodes.length, 1, 'still throttled inside 200ms');
@@ -489,7 +485,7 @@ assert.equal(sentCodes.length, 1, 'still throttled inside 200ms');
 fakeNow += 90; // 200ms elapsed -> timer fires trailing flush with latest values
 ledTryThrottleTimer.fire();
 assert.equal(sentCodes.length, 2);
-assert.equal(sentCodes[1], PFX + '(led-try 0 65535 7 16711680 135 4 0 5 16777215 5 16777215 0)');
+assert.equal(sentCodes[1], PFX + '(led-try 0 65535 7 16711680 135 0 5 16777215 5 16777215 0)');
 assert.equal(ledTrySecondsLeft, 10, 'resend resets 10s countdown');
 
 // 3. Switch to Idle state (Knight Rider = 9) after >= 200ms sends immediately
@@ -499,14 +495,14 @@ assert.equal(sceneName(ledScenes[1]), 'Knight Rider');
 ledIdle.front.colorValue = 0x0040FF; // 16639
 scheduleLedTryUpdate();
 assert.equal(sentCodes.length, 3);
-assert.equal(sentCodes[2], PFX + '(led-try 9 16639 9 16711680 100 0 0 5 16777215 5 16777215 0)');
+assert.equal(sentCodes[2], PFX + '(led-try 9 16639 9 16711680 100 0 5 16777215 5 16777215 0)');
 ledTryBrake = true; ledBrakeLightStyle.currentIndex = 2;
-assert.equal(buildLedTryCmd(), '(led-try 0 65535 7 16711680 135 4 1 5 16777215 5 16777215 2)');
+assert.equal(buildLedTryCmd(), '(led-try 0 65535 7 16711680 135 1 5 16777215 5 16777215 2)');
 
 // 4. Stop sends exact stop command and clears active state
 stopLedTry(true);
 assert.equal(sentCodes.length, 4);
-assert.equal(sentCodes[3], PFX + '(led-try -1 0 0 0 0 0 0 0 0 0 0 0)');
+assert.equal(sentCodes[3], PFX + '(led-try -1 0 0 0 0 0 0 0 0 0 0)');
 assert.equal(ledTryActive, false);
 assert.equal(ledTrySecondsLeft, 0);
 
@@ -564,14 +560,14 @@ assert.equal(ledTryDisabledReason, 'Save first to try');
     def test_copy_from_riding(self):
         self.run_node(build_node_harness() + f"const base = {json.dumps(sample_config('default'))};\n" + """
 store = Object.assign({}, base, { led_mode: 3, led_mode_rear: 9, led_color_front: 0x123456, led_color_rear: 255,
-                                  led_effect_speed: 60, led_color_theme: 5 });
+                                  led_effect_speed: 60 });
 applyConfigFromParams();
 copyRidingTo(ledIdle);
 const before = Object.assign({}, store);
 writeConfigToParams();
 assert.deepStrictEqual(store, Object.assign(before, { led_mode_idle: 3, led_mode_idle_rear: 9, led_color_idle_front: 0x123456,
-    led_color_idle_rear: 255, led_effect_speed_idle: 60, led_color_theme_idle: 5 }));
-assert.equal(dirtyCount, 6);
+    led_color_idle_rear: 255, led_effect_speed_idle: 60 }));
+assert.equal(dirtyCount, 5);
 """)
 
     def test_page_lists_the_patterns_of_the_board(self):
@@ -582,10 +578,10 @@ assert.equal(dirtyCount, 6);
 
     def test_save_counts_only_when_the_board_confirms_it(self):
         self.run_node(build_node_harness() + f"const base = {json.dumps(sample_config('default'))};\n" + """
-store = Object.assign({}, base, { led_effect_speed: 100, led_color_theme: 0 });
+store = Object.assign({}, base, { led_effect_speed: 100, led_mode_status: 0 });
 applyConfigFromParams();
 ledRiding.speed = 50; markDirty('led_effect_speed', 50);
-ledRiding.colorTheme = 2; markDirty('led_color_theme', 2);
+ledModeStatus.currentIndex = 1; markDirty('led_mode_status', 1);
 
 // No answer: nothing is lost and nothing counts as saved
 performSaveConfig();
@@ -601,7 +597,7 @@ assert.equal(store.led_effect_speed, 50);
 ledRiding.speed = 100; markDirty('led_effect_speed', 100);
 configSaveConfirmed();
 assert.deepEqual([toasts, dirtyCount, saveTimeoutTimer.running], [1, 1, false]);
-assert.deepEqual([loadedParams.led_effect_speed, loadedParams.led_color_theme], [50, 2]);
+assert.deepEqual([loadedParams.led_effect_speed, loadedParams.led_mode_status], [50, 1]);
 performSaveConfig();
 configSaveConfirmed();
 assert.deepEqual([store.led_effect_speed, dirtyCount], [100, 0]);

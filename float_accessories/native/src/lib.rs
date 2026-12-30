@@ -101,13 +101,12 @@ fn split_modes(wire: &mut Wire, before_4_5: bool) {
     const RED: u32 = 0xFF0000;
 
     let [footpad, button, effect_color] = OTHERS;
-    let [_, _, custom_front, custom_rear, speed, theme] = MODES[0];
+    let [_, _, custom_front, custom_rear, speed] = MODES[0];
     let custom = [int(wire, custom_front), int(wire, custom_rear)];
     let speed = int(wire, speed);
-    let theme = wire.get(theme).copied().unwrap_or(0);
     // Before, Knight Rider was red
     let effect = if before_4_5 { RED } else { int(wire, effect_color) };
-    for [front, rear, front_color, rear_color, speed_at, theme_at] in MODES {
+    for [front, rear, front_color, rear_color, speed_at] in MODES {
         let mode = wire.get(front).copied().unwrap_or(0);
         let ([a, b], [c, d]) = match mode {
             1 | 5 | 7 | 10 => ([mode; 2], [WHITE, RED]), // Battery, Rainbow, Rave and Felony
@@ -127,7 +126,6 @@ fn split_modes(wire: &mut Wire, before_4_5: bool) {
         put(wire, front_color, c.to_be_bytes());
         put(wire, rear_color, d.to_be_bytes());
         put(wire, speed_at, speed.to_be_bytes());
-        put(wire, theme_at, [theme]);
     }
     // The footpad had a rainbow, the button that or the battery
     put(wire, footpad, [RAINBOW]);

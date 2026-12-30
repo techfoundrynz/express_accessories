@@ -1213,6 +1213,10 @@ Item {
             model: container.ledPatterns
             onActivated: {
                 container.markDirty(lightRoot.patternKey, currentIndex)
+                if (currentIndex === 4) { // Fire starts out orange
+                    container.syncColorPicker(lightRoot, 0xFF4800)
+                    container.markDirty(lightRoot.colorKey, lightRoot.colorValue)
+                }
                 container.scheduleLedTryUpdate()
             }
         }
@@ -1227,14 +1231,13 @@ Item {
         }
     }
 
-    // The lights, speed and theme while riding, idle or starting up
+    // The lights and speed while riding, idle or starting up
     component FaScene: ColumnLayout {
         id: sceneRoot
         property string suffix: "" // Of the setting names
         property alias front: sceneFront
         property alias rear: sceneRear
         property alias speed: sceneSpeed.value
-        property alias colorTheme: sceneTheme.currentIndex
 
         Layout.fillWidth: true
         spacing: 12
@@ -1267,25 +1270,6 @@ Item {
             function changed(v) {
                 container.markDirty("led_effect_speed" + sceneRoot.suffix, Math.round(v))
                 container.scheduleLedTryUpdate()
-            }
-        }
-        ColumnLayout {
-            Layout.fillWidth: true; spacing: 5
-            visible: container.sceneShows(sceneRoot, [3, 4, 5, 7])
-            Text { text: "Color theme"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
-            FaComboBox {
-                id: sceneTheme
-                model: ["Standard", "Rainbow", "Fire", "Ocean", "Neon", "Sunset", "Party", "Ice",
-                        "Christmas", "Pastel", "Sakura"]
-                onActivated: {
-                    container.markDirty("led_color_theme" + sceneRoot.suffix, currentIndex)
-                    container.scheduleLedTryUpdate()
-                }
-            }
-            Text {
-                Layout.fillWidth: true; wrapMode: Text.WordWrap
-                color: theme.textSecondary; font.pixelSize: 12
-                text: "Colors for Waves, Fire, Rainbow Chase and Rave."
             }
         }
     }
@@ -1456,10 +1440,10 @@ Item {
     readonly property var ledScenes: [ledRiding, ledIdle, ledStartup]
 
     function patternHasColor(pattern) {
-        return [0, 2, 6, 8, 9, 11, 12].indexOf(pattern) >= 0
+        return [0, 2, 3, 4, 6, 8, 9, 11, 12].indexOf(pattern) >= 0
     }
 
-    // The footpad strip and the button follow the speed and theme of the scene
+    // The footpad strip and the button follow the speed of the scene
     function otherLightsShow(patterns) {
         return (ledFootpadStripType.currentIndex > 0 && patterns.indexOf(ledFootpad.currentIndex) >= 0)
             || (ledButtonStripType.currentIndex > 0 && patterns.indexOf(ledButton.currentIndex) >= 0)
@@ -1483,9 +1467,7 @@ Item {
             markDirty("led_color" + scene.suffix + key, to.colorValue)
         }
         scene.speed = ledRiding.speed
-        scene.colorTheme = ledRiding.colorTheme
         markDirty("led_effect_speed" + scene.suffix, Math.round(scene.speed))
-        markDirty("led_color_theme" + scene.suffix, scene.colorTheme)
         scheduleLedTryUpdate()
     }
 
@@ -1497,7 +1479,7 @@ Item {
         var scene = ledTryBrake ? ledRiding : ledScenes[ledTryState]
         var values = []
         for (const light of [scene.front, scene.rear]) values.push(light.currentIndex, light.colorValue)
-        values.push(scene.speed, scene.colorTheme, ledTryBrake ? 1 : 0)
+        values.push(scene.speed, ledTryBrake ? 1 : 0)
         for (const light of [ledFootpad, ledButton]) values.push(light.currentIndex, light.colorValue)
         values.push(ledBrakeLightStyle.currentIndex)
         return "(led-try " + values.map(v => Math.round(v)).join(" ") + ")"
@@ -1537,7 +1519,7 @@ Item {
         ledTryThrottleTimer.stop()
         ledTryCountdownTimer.stop()
         if (sendStopCmd && wasActive && !statusTimeout) {
-            sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(led-try -1 0 0 0 0 0 0 0 0 0 0 0)")
+            sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(led-try -1 0 0 0 0 0 0 0 0 0 0)")
         }
     }
 
@@ -2138,7 +2120,6 @@ Item {
                 syncColorPicker(scene.front, rInt("led_color" + scene.suffix + "_front"))
                 syncColorPicker(scene.rear, rInt("led_color" + scene.suffix + "_rear"))
                 scene.speed = rInt("led_effect_speed" + scene.suffix)
-                scene.colorTheme = rEnum("led_color_theme" + scene.suffix)
             }
             ledFootpad.currentIndex = rEnum("led_mode_footpad")
             syncColorPicker(ledFootpad, rInt("led_color_footpad"))
@@ -4734,7 +4715,7 @@ Item {
                                         color: (!ledTryActive && !ledTryCanStart) ? theme.warn
                                             : ledTryActive ? theme.ok : theme.textSecondary
                                         text: ledTryActive
-                                            ? ("Showing " + sceneName(ledScenes[ledTryState]) + " on front & rear (" + ledTrySecondsLeft + "s left). Pattern, speed, theme, and color edits update live.")
+                                            ? ("Showing " + sceneName(ledScenes[ledTryState]) + " on front & rear (" + ledTrySecondsLeft + "s left). Pattern, speed, and color edits update live.")
                                             : !ledTryCanStart ? ledTryDisabledReason
                                             : "Shows on front and rear for 10s without saving. Ignored while riding."
                                     }
@@ -4743,7 +4724,7 @@ Item {
                                 // Only for strips that were added
                                 FaCard {
                                     title: "Other Lights"
-                                    subtitle: "Use the effect speed and color theme above"
+                                    subtitle: "Use the effect speed above"
                                     visible: ledStatusStripType.currentValue > 0 || ledButtonStripType.currentValue > 0 || ledFootpadStripType.currentValue > 0
 
                                     FaLight {
@@ -7222,7 +7203,6 @@ Item {
             mCustomConf.updateParamInt("led_color" + s + "_front", paramVal("led_color" + s + "_front", scene.front.colorValue))
             mCustomConf.updateParamInt("led_color" + s + "_rear", paramVal("led_color" + s + "_rear", scene.rear.colorValue))
             mCustomConf.updateParamInt("led_effect_speed" + s, paramVal("led_effect_speed" + s, Math.round(scene.speed)))
-            mCustomConf.updateParamEnum("led_color_theme" + s, paramVal("led_color_theme" + s, scene.colorTheme))
         }
         mCustomConf.updateParamEnum("led_mode_footpad", paramVal("led_mode_footpad", ledFootpad.currentIndex))
         mCustomConf.updateParamInt("led_color_footpad", paramVal("led_color_footpad", ledFootpad.colorValue))

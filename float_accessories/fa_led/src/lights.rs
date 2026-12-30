@@ -15,13 +15,7 @@ pub const STRIPS: usize = 5;
 const WHITE: u32 = 0xFFFFFFFF;
 
 const PAL_RGBW: u8 = 1;
-const PAL_OCEAN: u8 = 3;
 const PAL_NEON: u8 = 4;
-const PAL_LAVA: u8 = 10;
-
-/// By color theme setting, for the patterns of many colors. 0 keeps the pattern's own.
-/// Only palettes without dark or flashing parts, as they can be the front and rear light.
-static THEMES: [u8; 11] = [0, PAL_RGBW, 2, PAL_OCEAN, PAL_NEON, 9, 13, 14, 16, 17, 18];
 
 /// The effect speed setting does not make a cycle with one flash shorter than this
 const FASTEST_CYCLE: u32 = 334;
@@ -102,8 +96,8 @@ static LOOKS: [Look; 25] = [
     solid(0xFF0000),
     solid(CHOSEN),
     look(FX_COMET, 0, CHOSEN, 0, 1100),
-    look(FX_WAVES, PAL_OCEAN, 0, 0, 6000),
-    look(FX_FIRE, PAL_LAVA, 0, 0, 3000),
+    look(FX_WAVES, 0, CHOSEN, 0, 6000),
+    look(FX_FIRE, 0, CHOSEN, 0, 3000),
     look(FX_RAINBOW, PAL_RGBW, 0, 0, 4224),
     look(FX_STROBE, 0, CHOSEN, 0, 211),
     look(FX_RAINBOW, PAL_NEON, 0, 0, 614),
@@ -165,7 +159,7 @@ const HIGHBEAM_PWM: i32 = 1;
 const HIGHBEAM_EMBEDDED: i32 = 2;
 
 /// Numbers of settings, as below
-pub const INTS: usize = 53;
+pub const INTS: usize = 49;
 pub const FLOATS: usize = 8;
 
 /// What one strip is set to show
@@ -180,9 +174,8 @@ pub struct Choice {
 pub struct Scene {
     /// The strip facing the direction of travel, and the one behind
     pub drive: [Choice; 2],
-    /// Percent. This and the theme are also for the footpad and the button.
+    /// Percent, also for the footpad and the button
     pub speed: i32,
-    pub theme: i32,
 }
 
 /// From Lisp, in the order of led-configure in ../../lib/led.lisp: first the whole numbers,
@@ -519,11 +512,6 @@ impl Lights {
                 let cycle = normal * 100 / scene.speed.clamp(25, 200) as u32;
                 let flashes = if show[strip] == Heartbeat { 2 } else { 1 };
                 want.cycle = cycle.max(normal.min(FASTEST_CYCLE * flashes)).min(0xFFFF) as u16;
-            }
-            if matches!(show[strip], Rainbow | Rave | Waves | Fire) {
-                if let Some(&palette @ 1..) = THEMES.get(scene.theme as usize) {
-                    want.palette = palette;
-                }
             }
             if want.color == CHOSEN {
                 want.color = chosen(color[strip]);

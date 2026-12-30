@@ -19,10 +19,6 @@ LED_PATTERNS = [
     "Solid", "Battery", "Comet", "Waves", "Fire", "Rainbow", "Strobe", "Rave",
     "Sparkle", "Knight Rider", "Felony", "Color Wipe", "Heartbeat",
 ]
-COLOR_THEMES = [
-    "Standard", "Rainbow", "Fire", "Ocean", "Neon", "Sunset", "Party", "Ice",
-    "Christmas", "Pastel", "Sakura",
-]
 # BRAKE_ in ../fa_led/src/lights.rs
 BRAKE_STYLES = ["Standard", "Bright", "Flash Then Bright", "Flashing", "Flash On Hard Braking"]
 COLOR_ORDERS = ["GRB", "RGB", "GRBW", "RGBW"]
@@ -311,9 +307,9 @@ PARAMS = [
     ("led_effect_speed", "Effect Speed", (I, 25, 200, " %"), 100,
      "Speed of the moving LED patterns while riding. Flashing never gets faster than"
      " normal. Warnings and the brake light keep their speed."),
-    ("led_color_theme", "Color Theme", (E, COLOR_THEMES), 0,
-     "Colors of Rainbow, Rave, Waves and Fire while riding. Standard keeps the colors of"
-     " each pattern."),
+    # 4.5 has a byte for the color theme here
+    ("led_mode_rear", "Rear Pattern", (E, LED_PATTERNS), 0,
+     "Pattern while riding of the other strip. The brake light replaces it."),
     ("led_color_front", "Front Color", (I, 0, 0xFFFFFF, ""), 0xFFFFFF,
      "Color of the front pattern while riding, as red * 65536 + green * 256"
      " + blue. Always at full strength."),
@@ -324,8 +320,6 @@ PARAMS = [
 
     # Since 4.6. Up to 4.5 a mode was for both strips: see split_modes in
     # ../native/src/lib.rs.
-    ("led_mode_rear", "Rear Pattern", (E, LED_PATTERNS), 0,
-     "Pattern while riding of the other strip. The brake light replaces it."),
     ("led_mode_idle_rear", "Rear Pattern Idle", (E, LED_PATTERNS), 5,
      "Rear pattern when idle."),
     ("led_mode_startup_rear", "Rear Pattern Startup", (E, LED_PATTERNS), 9,
@@ -344,10 +338,6 @@ PARAMS = [
      "Speed of the moving LED patterns when idle."),
     ("led_effect_speed_startup", "Effect Speed Startup", (I, 25, 200, " %"), 100,
      "Speed of the moving LED patterns during startup."),
-    ("led_color_theme_idle", "Color Theme Idle", (E, COLOR_THEMES), 0,
-     "Colors of Rainbow, Rave, Waves and Fire when idle."),
-    ("led_color_theme_startup", "Color Theme Startup", (E, COLOR_THEMES), 0,
-     "Colors of Rainbow, Rave, Waves and Fire during startup."),
     ("led_brake_light_style", "Brake Light Style", (E, BRAKE_STYLES), 0,
      "Standard is red at the normal brightness, the others use Max"
      " Brightness."),
@@ -364,13 +354,13 @@ GROUPS = [
         ("LEDs", ["led_on", "led_highbeam_on",
                      "::sep::Riding", "led_mode", "led_color_front",
                      "led_mode_rear", "led_color_rear",
-                     "led_effect_speed", "led_color_theme",
+                     "led_effect_speed",
                      "::sep::Idle", "led_mode_idle", "led_color_idle_front",
                      "led_mode_idle_rear", "led_color_idle_rear",
-                     "led_effect_speed_idle", "led_color_theme_idle",
+                     "led_effect_speed_idle",
                      "::sep::Startup", "led_mode_startup", "led_color_startup_front",
                      "led_mode_startup_rear", "led_color_startup_rear",
-                     "led_effect_speed_startup", "led_color_theme_startup",
+                     "led_effect_speed_startup",
                      "::sep::Other Strips", "led_mode_footpad", "led_color_footpad",
                      "led_mode_button", "led_color_button", "led_mode_status",
                      "::sep::Behavior", "led_mall_grab_enabled",
