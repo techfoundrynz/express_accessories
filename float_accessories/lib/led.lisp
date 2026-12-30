@@ -15,16 +15,23 @@
 ; onto the configured min-max drive range.
 
 ; The settings fa_led needs, in the order of Settings in ../fa_led/src/lights.rs: first
-; the mode led-try shows, or -1, and these, then the strips' segments and the others.
-(def led-effect-keys '(
-    led-effect-speed led-color-theme led-color-front led-color-rear led-effect-color
+; what led-try shows on the front and rear, or -1, and these, then the strips' segments
+; and the others.
+(def led-shared-keys '(
+    led-tail-length led-mode-footpad led-color-footpad led-mode-button led-color-button
 ))
 (def led-setting-keys '(
     led-status-type led-front-type led-rear-type led-footpad-type
     led-status-white-output led-front-white-output led-rear-white-output led-footpad-white-output
     led-front-highbeam-mode led-rear-highbeam-mode
     led-front-highbeam-pin led-rear-highbeam-pin
-    led-mode led-mode-idle led-mode-startup led-mode-status led-mode-button
+    led-mode led-color-front led-mode-rear led-color-rear
+    led-effect-speed led-color-theme
+    led-mode-idle led-color-idle-front led-mode-idle-rear led-color-idle-rear
+    led-effect-speed-idle led-color-theme-idle
+    led-mode-startup led-color-startup-front led-mode-startup-rear led-color-startup-rear
+    led-effect-speed-startup led-color-theme-startup
+    led-mode-status
     led-mall-grab-enabled led-brake-light-enabled led-show-battery-charging
     idle-timeout idle-timeout-shutoff
     led-front-highbeam-min led-rear-highbeam-min
@@ -238,14 +245,15 @@
 )
 
 (defun led-configure () (ext-fa-led-setup (append
-    (or led-tried (cons -1 (map get-config led-effect-keys)))
+    (or led-tried (append '(-1 0 0 0 0 0) (map get-config led-shared-keys)))
     led-segs
     (map get-config led-setting-keys))))
 
-; From the page: show a mode with other effect settings for 10 seconds, storing nothing.
-; Not while riding. Mode -1 ends it. The LED loop does the work.
-(defun led-try (mode speed theme front rear effect)
-    (setq led-try-next (list mode speed theme front rear effect)))
+; From the page: show other settings for 10 seconds, storing nothing. Not while riding.
+; Front pattern -1 ends it. The LED loop does the work.
+(defun led-try (front front-color rear rear-color speed theme tail footpad footpad-color button button-color)
+    (setq led-try-next (list front front-color rear rear-color speed theme tail
+        footpad footpad-color button button-color)))
 
 (defun led-try-tick () {
     (var next led-try-next)
@@ -294,12 +302,16 @@
         (if (!= (bitwise-and changes (shl 1 strip)) 0) {
             (var o (* strip 12))
             (var seg (bufget-u8 led-output (+ o 11)))
+            (var fx (bufget-u8 led-output (+ o 4)))
+            (var val (bufget-u8 led-output (+ o 7)))
             ; One call, not five: seg-look sets the whole appearance under a single
             ; lock acquisition in the lib.
-            (ext-esp_led-seg-look seg (bufget-u8 led-output (+ o 4)) (bufget-u8 led-output (+ o 5))
+            (ext-esp_led-seg-look seg fx (bufget-u8 led-output (+ o 5))
                 (bufget-u32 led-output o 'little-endian) (bufget-u8 led-output (+ o 6))
                 (bufget-u8 led-output (+ o 10)) (bufget-u16 led-output (+ o 8) 'little-endian))
-            (ext-esp_led-seg-fx-val seg (bufget-u8 led-output (+ o 7)))
+            (if (or (= fx FX-COMET) (= fx FX-LARSON))
+                (ext-esp_led-seg-size seg val)
+                (ext-esp_led-seg-fx-val seg val))
         }))
     (looprange side 0 2
         (if (!= (bitwise-and changes (shl 0x20 side)) 0) {

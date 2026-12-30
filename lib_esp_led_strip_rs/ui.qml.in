@@ -389,7 +389,7 @@ Item {
                                                             Label { text: "Effect" }
                                                             ComboBox {
                                                                 id: fxCombo
-                                                                model: ["Off", "Custom", "Solid", "Breathe", "Chase", "Rainbow", "Sparkle", "Comet", "Gauge", "Strobe", "Larson", "Felony", "Theater", "Wipe", "Waves", "Candle", "Heartbeat", "Turn signal"]
+                                                                model: ["Off", "Custom", "Solid", "Breathe", "Chase", "Rainbow", "Sparkle", "Comet", "Gauge", "Strobe", "Larson", "Felony", "Theater", "Wipe", "Waves", "Candle", "Heartbeat", "Turn signal", "Fire"]
                                                                 Layout.fillWidth: true
                                                                 currentIndex: page.fx
                                                                 onActivated: {

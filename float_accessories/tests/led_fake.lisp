@@ -2,7 +2,7 @@
 ; records what the real led.lisp and fa_led library do with it.
 (def calls nil)
 (def looks nil)  ; per segment: effect palette color speed brightness cycle
-(def values nil) ; per segment
+(def values nil) ; per segment, (size n) for a tail length
 (def duties nil) ; per PWM channel
 (defun log-call (c) (setq calls (append calls (list c))))
 (defun test-led-deinit () (log-call '(deinit)))
@@ -20,6 +20,7 @@
     (log-call (list 'val s v))
     (setq values (acons s v values))
 })
+(defun test-led-seg-size (s n) (setq values (acons s (list 'size n) values)))
 (defun test-led-seg-overlay (s c b) (log-call (list 'ov s c b)))
 (defun pwm-start (f d ch pin res) (log-call (list 'pwm ch pin)))
 (defun pwm-set-duty (d ch) {
@@ -37,13 +38,16 @@
 (def light-defaults '((led-front-highbeam-pin . -1) (led-rear-highbeam-pin . -1)
     (led-max-brightness . 1.0) (led-dim-on-highbeam-ratio . 1.0)
     (led-front-highbeam-max . 1.0) (led-rear-highbeam-max . 1.0)
-    (led-brake-light-min-amps . -4.0) (idle-timeout . 300) (idle-timeout-shutoff . 600) (led-effect-speed . 100)
-    (led-color-front . 0xFFFFFF) (led-color-rear . 0xFF0000) (led-effect-color . 0xFF0000)))
+    (led-brake-light-min-amps . -4.0) (idle-timeout . 300) (idle-timeout-shutoff . 600) (led-tail-length . 8)
+    (led-effect-speed . 100) (led-effect-speed-idle . 100) (led-effect-speed-startup . 100)
+    (led-color-front . 0xFFFFFF) (led-color-rear . 0xFF0000) (led-mode-footpad . 5) (led-mode-button . 5)))
+; The same pattern front and rear
+(defun both (pattern) (list (cons 'led-mode pattern) (cons 'led-mode-rear pattern)))
 ; Give the native library these settings. segs: status, front, rear, footpad, button.
 (defun lights-setup (segs settings) {
     (setq led-segs segs)
     (setq light-settings settings)
-    (ext-fa-led-setup (append (cons -1 (map light-setting led-effect-keys)) segs (map light-setting led-setting-keys)))
+    (ext-fa-led-setup (append '(-1 0 0 0 0 0) (map light-setting led-shared-keys) segs (map light-setting led-setting-keys)))
 })
 (def light-settings nil)
 (defun light-setting (key) (or (assoc light-settings key) (assoc light-defaults key) 0))

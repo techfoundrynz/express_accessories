@@ -15,13 +15,15 @@ pub const STRIPS: usize = 5;
 const WHITE: u32 = 0xFFFFFFFF;
 
 const PAL_RGBW: u8 = 1;
+const PAL_OCEAN: u8 = 3;
 const PAL_NEON: u8 = 4;
+const PAL_LAVA: u8 = 10;
 
-/// By color theme setting, for the rainbows. 0 keeps the pattern's own. Only palettes
-/// without dark or flashing parts, as they can be the front and rear light.
-static THEMES: [u8; 11] = [0, PAL_RGBW, 2, 3, PAL_NEON, 9, 13, 14, 16, 17, 18];
+/// By color theme setting, for the patterns of many colors. 0 keeps the pattern's own.
+/// Only palettes without dark or flashing parts, as they can be the front and rear light.
+static THEMES: [u8; 11] = [0, PAL_RGBW, 2, PAL_OCEAN, PAL_NEON, 9, 13, 14, 16, 17, 18];
 
-/// The effect speed setting does not make a cycle shorter than this
+/// The effect speed setting does not make a cycle with one flash shorter than this
 const FASTEST_CYCLE: u32 = 334;
 
 /// The appearance of a strip
@@ -32,6 +34,7 @@ pub struct Look {
     pub effect: u8,
     pub palette: u8,
     pub speed: u8,
+    /// The tail length for FX_COMET and FX_LARSON
     pub value: u8,
     /// Length of one cycle in ms, however long the strip is. Replaces speed when not 0.
     pub cycle: u16,
@@ -59,18 +62,21 @@ const fn solid(color: u32) -> Look {
 #[derive(Clone, Copy, PartialEq)]
 enum Show {
     Off,
-    White,
     Red,
-    Green,
-    Blue,
-    Yellow,
-    Cyan,
-    Magenta,
+    Solid,
+    // The moving patterns
+    Comet,
+    Waves,
+    Fire,
     Rainbow,
-    Rave,
     Strobe,
+    Rave,
+    Sparkle,
     Larson,
     Felony,
+    Wipe,
+    Heartbeat,
+    // Not to choose
     Breathe,
     Alarm,
     /// The half of the bar next to the pressed pad
@@ -83,27 +89,30 @@ enum Show {
     YellowBar,
     RedBar,
     BlueBar,
-    CustomFront,
-    CustomRear,
 }
 use Show::*;
 
+/// Stands for the color chosen for the strip, which is never this dark
+const CHOSEN: u32 = 1;
+
 // The LED library keeps strips that share a cycle time in step, so each pattern has a
 // time of its own. At 60 fps a cycle needs at least 100 ms to look right.
-static LOOKS: [Look; 25] = [
+static LOOKS: [Look; 24] = [
     look(FX_OFF, 0, 0, 32, 0),
-    solid(WHITE),
     solid(0xFF0000),
-    solid(0x00FF00),
-    solid(0x0000FF),
-    solid(0xFFFF00),
-    solid(0x00FFFF),
-    solid(0xFF00FF),
+    solid(CHOSEN),
+    look(FX_COMET, 0, CHOSEN, 0, 1100),
+    look(FX_WAVES, PAL_OCEAN, 0, 0, 6000),
+    look(FX_FIRE, PAL_LAVA, 0, 0, 3000),
     look(FX_RAINBOW, PAL_RGBW, 0, 0, 4224),
+    look(FX_STROBE, 0, CHOSEN, 0, 211),
     look(FX_RAINBOW, PAL_NEON, 0, 0, 614),
-    look(FX_STROBE, 0, WHITE, 0, 211),
-    look(FX_LARSON, 0, 0xFF0000, 0, 1000),
+    // Here the speed is how many pixels light up
+    look(FX_SPARKLE, 0, CHOSEN, 96, 3500),
+    look(FX_LARSON, 0, CHOSEN, 0, 1000),
     look(FX_FELONY, 0, 0, 0, 792),
+    look(FX_WIPE, 0, CHOSEN, 0, 2000),
+    look(FX_HEARTBEAT, 0, CHOSEN, 0, 1040),
     look(FX_BREATHE, 0, 0x0000FF, 0, 1056),
     look(FX_STROBE, 0, 0xFF0000, 0, 176),
     look(FX_TURN, 0, 0x00FFFF, 0, 0),
@@ -114,24 +123,11 @@ static LOOKS: [Look; 25] = [
     look(FX_GAUGE, 0, 0xFFFF00, 0, 0),
     look(FX_GAUGE, 0, 0xFF0000, 0, 0),
     look(FX_GAUGE, 0, 0x0000FF, 0, 0),
-    solid(WHITE),
-    solid(0xFF0000),
 ];
 
-/// By LED mode: the strip facing the direction of travel, and the one behind
-static PATTERNS: [[Show; 2]; 12] = [
-    [White, Red],
-    [White, Red], // the battery mode without battery data
-    [Cyan, Magenta],
-    [Blue, Green],
-    [Yellow, Green],
-    [Rainbow, Rainbow],
-    [Strobe, Strobe],
-    [Rave, Rave],
-    [White, Rave],
-    [Larson, Larson],
-    [Felony, Felony],
-    [CustomFront, CustomRear],
+/// By number in the settings, LED_PATTERNS in ../../conf/gen_conf.py
+static PATTERNS: [Show; 13] = [
+    Solid, Gauge, Comet, Waves, Fire, Rainbow, Strobe, Rave, Sparkle, Larson, Felony, Wipe, Heartbeat,
 ];
 
 /// How long the startup pattern can show, in seconds since boot
@@ -144,8 +140,6 @@ const FOOTPAD_DELAY: f32 = 0.25;
 const RIDING_HOLD: f32 = 1.0;
 const RIDING_ERPM: f32 = 250.0;
 
-const MODE_BATTERY: i32 = 1;
-
 const STATE_WHEELSLIP: i32 = 3;
 const STATE_UPSIDE_DOWN: i32 = 4;
 const STATE_FLYWHEEL: i32 = 5;
@@ -156,21 +150,36 @@ const HIGHBEAM_PWM: i32 = 1;
 const HIGHBEAM_EMBEDDED: i32 = 2;
 
 /// Numbers of settings, as below
-pub const INTS: usize = 33;
+pub const INTS: usize = 52;
 pub const FLOATS: usize = 7;
+
+/// What one strip is set to show
+#[repr(C)]
+pub struct Choice {
+    pub pattern: i32,
+    pub color: i32,
+}
+
+/// What the board is set to show while riding, idle or starting up
+#[repr(C)]
+pub struct Scene {
+    /// The strip facing the direction of travel, and the one behind
+    pub drive: [Choice; 2],
+    /// Percent. This and the theme are also for the footpad and the button.
+    pub speed: i32,
+    pub theme: i32,
+}
 
 /// From Lisp, in the order of led-configure in ../../lib/led.lisp: first the whole numbers,
 /// then the floats.
 #[repr(C)]
 pub struct Settings {
-    /// Shown instead of the other modes, but not while riding. -1 for none.
-    pub try_mode: i32,
-    /// Percent
-    pub effect_speed: i32,
-    pub color_theme: i32,
-    pub color_front: i32,
-    pub color_rear: i32,
-    pub effect_color: i32,
+    /// Shown instead of the others, but not while riding. Front pattern -1 for none.
+    pub trial: Scene,
+    /// Pixels
+    pub tail_length: i32,
+    pub footpad: Choice,
+    pub button: Choice,
     /// Segment of each strip, -1 when it has none
     pub segment: [i32; STRIPS],
     /// Status, front, rear and footpad
@@ -179,11 +188,10 @@ pub struct Settings {
     /// Front and rear
     pub highbeam_mode: [i32; 2],
     pub highbeam_pin: [i32; 2],
-    pub mode: i32,
-    pub mode_idle: i32,
-    pub mode_startup: i32,
+    pub riding: Scene,
+    pub idle: Scene,
+    pub startup: Scene,
     pub mode_status: i32,
-    pub mode_button: i32,
     pub mall_grab: i32,
     pub brake_light: i32,
     pub show_charging: i32,
@@ -302,7 +310,7 @@ pub struct Output {
     looks: [Look; STRIPS],
     highbeams: [Highbeam; 2],
     // For the debug log
-    mode: u8,
+    pattern: u8,
     direction: i8,
     /// 1 front, 2 rear
     highbeams_on: u8,
@@ -349,7 +357,7 @@ impl Lights {
         self.track_direction(input);
         let mut changes = self.track_mall_grab(s, input);
 
-        let trying = s.try_mode >= 0 && !input.running();
+        let trying = s.trial.drive[0].pattern >= 0 && !input.running();
         let show_charging = !trying
             && (input.charger_just_plugged
                 || (s.show_charging == 1 && input.charging && !input.running()));
@@ -359,12 +367,12 @@ impl Lights {
             self.direction = 1;
         }
 
-        // ---- Mode and brightness: later rules replace earlier ones
-        let mut mode = s.mode;
+        // ---- Patterns and brightness: later rules replace earlier ones
+        let mut scene = &s.riding;
         let mut brightness =
             if self.mall_grab { input.status_brightness } else { input.riding_brightness };
         if input.fresh && self.idle >= s.idle_timeout as f32 {
-            mode = s.mode_idle;
+            scene = &s.idle;
             brightness = input.idle_brightness;
         }
         if input.is(STATE_FLYWHEEL) {
@@ -372,10 +380,10 @@ impl Lights {
         }
         let startup = input.connecting() && uptime < STARTUP;
         if startup {
-            mode = s.mode_startup;
+            scene = &s.startup;
         }
         if trying {
-            mode = s.try_mode;
+            scene = &s.trial;
             brightness = input.riding_brightness;
         }
         let brightness = min(brightness, s.max_brightness);
@@ -421,8 +429,15 @@ impl Lights {
         // ---- Appearance
         let battery = byte(input.battery);
         let gauge = if input.charging { ChargingGauge } else { Gauge };
+        // With the color, for the patterns that have a chosen one
+        let chosen_look = |choice: &Choice| match PATTERNS.get(choice.pattern as usize) {
+            Some(Gauge) => (gauge, 0),
+            Some(&show) => (show, choice.color),
+            None => (Solid, choice.color),
+        };
         let mut value = [battery; STRIPS];
         let mut show = [Off; STRIPS];
+        let mut color = [0; STRIPS];
         (show[STATUS], value[STATUS]) = self.status_bar(s, input, gauge, battery);
         if input.led_on || trying {
             let lights_off = input.fresh
@@ -431,53 +446,56 @@ impl Lights {
                 && !input.handtest
                 && self.idle > s.idle_shutoff as f32;
             let [head, mut tail] = if show_charging {
-                [ChargingGauge; 2]
+                [(ChargingGauge, 0); 2]
             } else if input.connecting() && !startup && !trying {
-                [Breathe; 2]
+                [(Breathe, 0); 2]
             } else if input.is(STATE_DISABLED) {
-                [Red; 2]
+                [(Red, 0); 2]
             } else if input.fresh && input.handtest {
-                [Breathe; 2]
+                [(Breathe, 0); 2]
             } else if lights_off {
-                [Off; 2]
-            } else if (mode == MODE_BATTERY || self.mall_grab) && input.battery_fresh {
-                [gauge; 2]
+                [(Off, 0); 2]
+            } else if self.mall_grab && input.battery_fresh {
+                [(gauge, 0); 2]
             } else {
-                *PATTERNS.get(mode as usize).unwrap_or(&PATTERNS[0])
+                scene.drive.each_ref().map(|choice| match chosen_look(choice) {
+                    (Gauge | ChargingGauge, _) if !input.battery_fresh => (Solid, choice.color),
+                    look => look,
+                })
             };
             if s.brake_light == 1
                 && input.running()
                 && input.state != STATE_FLYWHEEL
                 && input.current <= s.brake_amps
             {
-                tail = Alarm;
+                tail = (Alarm, 0);
             }
-            (show[FRONT], show[REAR]) = if forward { (head, tail) } else { (tail, head) };
+            let [front, rear] = if forward { [head, tail] } else { [tail, head] };
+            (show[FRONT], color[FRONT]) = front;
+            (show[REAR], color[REAR]) = rear;
             if !lights_off {
-                show[FOOTPAD] = Rainbow;
+                (show[FOOTPAD], color[FOOTPAD]) = chosen_look(&s.footpad);
             }
-            show[BUTTON] = if s.mode_button == 1 { gauge } else { Rainbow };
+            (show[BUTTON], color[BUTTON]) = chosen_look(&s.button);
         }
 
         for strip in 0..STRIPS {
             let mut want = LOOKS[show[strip] as usize];
             want.segment = s.segment[strip] as i8;
-            // The patterns that can be chosen, so no warnings
-            if (Rainbow as usize..=Felony as usize).contains(&(show[strip] as usize)) {
+            // Not for warnings
+            if (Comet as usize..=Heartbeat as usize).contains(&(show[strip] as usize)) {
                 let normal = want.cycle as u32;
-                let cycle = normal * 100 / s.effect_speed.clamp(25, 200) as u32;
-                want.cycle = cycle.max(normal.min(FASTEST_CYCLE)).min(0xFFFF) as u16;
+                let cycle = normal * 100 / scene.speed.clamp(25, 200) as u32;
+                let flashes = if show[strip] == Heartbeat { 2 } else { 1 };
+                want.cycle = cycle.max(normal.min(FASTEST_CYCLE * flashes)).min(0xFFFF) as u16;
             }
-            if matches!(show[strip], Rainbow | Rave) {
-                if let Some(&palette @ 1..) = THEMES.get(s.color_theme as usize) {
+            if matches!(show[strip], Rainbow | Rave | Waves | Fire) {
+                if let Some(&palette @ 1..) = THEMES.get(scene.theme as usize) {
                     want.palette = palette;
                 }
             }
-            match show[strip] {
-                CustomFront => want.color = chosen(s.color_front),
-                CustomRear => want.color = chosen(s.color_rear),
-                Larson => want.color = chosen(s.effect_color),
-                _ => {}
+            if want.color == CHOSEN {
+                want.color = chosen(color[strip]);
             }
             if want.color == WHITE {
                 want.color = s.white(strip);
@@ -488,12 +506,15 @@ impl Lights {
             if want.effect == FX_GAUGE || want.effect == FX_TURN {
                 want.value = value[strip];
             }
+            if want.effect == FX_COMET || want.effect == FX_LARSON {
+                want.value = s.tail_length.clamp(1, 255) as u8;
+            }
             if want.segment >= 0 && (self.resend || self.output.looks[strip] != want) {
                 self.output.looks[strip] = want;
                 changes |= 1 << strip;
             }
         }
-        self.output.mode = mode as u8;
+        self.output.pattern = scene.drive[0].pattern as u8;
         self.output.direction = self.direction as i8;
         self.output.highbeams_on = highbeams_on;
         self.output.mall_grab = self.mall_grab;

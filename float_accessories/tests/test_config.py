@@ -170,14 +170,14 @@ class ConfigTests(unittest.TestCase):
     def test_other_versions_keep_the_settings(self):
         def read(stored, config=None):
             return self.run_script("esp32s3", [f"stored {stored}", "reload", "read"], config)[1:]
-        wire = self.wire(can_id=7, led_mode=9)
-        settings = wire[:gen.STORED_LEN * 2]
-        new = (self.dir / "config.bin").read_bytes()[gen.STORED_LEN:len(wire) // 2].hex()  # The defaults
+        settings = self.wire(can_id=7, led_mode=9)[:gen.STORED_LEN * 2]
         old = f"{gen.STORED_SIGNATURE:08x}" + settings[8:] + "0000"
         # From 4.4, alone or with something else behind it
+        full = self.split(can_id=7, led_mode=9, led_mode_rear=9, led_color_front=0xFF0000)
         for stored in old, old + "12345678" * 9:
-            self.assertEqual(read(stored), [settings + new])
-            self.assertEqual(read(stored, self.newer), [settings + new + "0000006401"])
+            self.assertEqual(read(stored), [full])
+            self.assertEqual(read(stored, self.newer), [full + "0000006401"])
+        new = full[len(settings):]
         # What any version stores starts with just what 4.4 would store
         now = self.run_script("esp32s3", [f"write {settings + new}", "stored"])[-1]
         newer = self.run_script("esp32s3", [f"write {settings + new}0000003203", "stored"], self.newer)[-1]
@@ -186,15 +186,48 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(read(newer), [settings + new])
         self.assertEqual(read(newer, self.newer), [settings + new + "0000003203"])
 
-    def test_trans_pride_is_now_the_rainbow(self):
-        modes = {"led_mode": 11, "led_mode_idle": 10, "led_mode_startup": 11}
-        now = self.wire(**modes)
-        old = self.stored(now)[:(gen.STORED_LEN + 2) * 2]  # As 4.4 stores it
-        read = lambda stored: self.run_script("esp32s3", [f"stored {stored}", "reload", "read"])[1][:gen.STORED_LEN * 2]
-        rainbow = self.wire(led_mode=5, led_mode_idle=10, led_mode_startup=5)
-        self.assertEqual(read(old), rainbow[:gen.STORED_LEN * 2])
-        # In this version it is Custom Colors
-        self.assertEqual(read(self.stored(now)), now[:gen.STORED_LEN * 2])
+    def split(self, speed=100, theme=0, **values):
+        """What a config of zeros from 4.5 or before becomes, except for these values"""
+        both = {"led_color_front": 0xFFFFFF, "led_color_idle_front": 0xFFFFFF, "led_color_startup_front": 0xFFFFFF,
+                "led_color_rear": 0xFF0000, "led_color_idle_rear": 0xFF0000, "led_color_startup_rear": 0xFF0000}
+        for name in "", "_idle", "_startup":
+            both |= {"led_effect_speed" + name: speed, "led_color_theme" + name: theme}
+        return self.wire(**{**both, "led_mode_footpad": 5, "led_mode_button": 5, "led_color_footpad": 0xFFFFFF,
+                            "led_color_button": 0xFFFFFF, "led_tail_length": 8, **values})
+
+    def test_modes_of_older_versions(self):
+        """Each mode becomes the patterns and colors that it was."""
+        white, red, green, blue = 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF
+        solid, battery, rainbow, strobe, rave, knight_rider, felony = 0, 1, 5, 6, 7, 9, 10
+        front, rear, effect = 0x123456, 0x654321, 0xABCDEF  # 4.5 only
+        modes = {
+            0: (solid, solid, white, red), 1: (battery, battery, white, red), 2: (solid, solid, 0x00FFFF, 0xFF00FF),
+            3: (solid, solid, blue, green), 4: (solid, solid, 0xFFFF00, green), 5: (rainbow, rainbow, white, red),
+            6: (strobe, strobe, white, white), 7: (rave, rave, white, red), 8: (solid, rave, white, red),
+            9: (knight_rider, knight_rider, effect, effect), 10: (felony, felony, white, red),
+            11: (solid, solid, front, rear), 12: (solid, solid, white, red)}
+        in_4_4 = {**modes, 9: (knight_rider, knight_rider, red, red), 11: (rainbow, rainbow, white, red)}
+        names = [[x.format(state) for x in ("led_mode{}", "led_mode{}_rear", "led_color{}_front", "led_color{}_rear")]
+                 for state in ("", "_idle", "_startup")]
+        names[0][2:] = ["led_color_front", "led_color_rear"]
+        newer = struct.pack(">iBiii", 50, 3, front, rear, effect)
+        script, expected = [], []
+        for n in modes:
+            for version, table, rest, shared in (("4.4", in_4_4, b"", {}), ("4.5", modes, newer, {"speed": 50, "theme": 3})):
+                picks = [n, (n + 1) % 13, (n + 2) % 13]
+                button = n % 2
+                old = self.stored(self.wire(can_id=7, led_mode_button=button, **{x[0]: m for x, m in zip(names, picks)}))
+                old = old[:(gen.STORED_LEN + 2) * 2]
+                if rest:
+                    old += (struct.pack("<I", 0xFA450000 | len(rest)) + rest + bytes(3)).hex()
+                values = {name: value for x, m in zip(names, picks) for name, value in zip(x, table[m])}
+                script += [f"stored {old}", "reload", "read"]
+                expected.append(self.split(can_id=7, led_mode_button=battery if button else rainbow, **shared, **values))
+        for target in "esp32", "esp32s3":
+            self.assertEqual(self.run_script(target, script)[1:], expected)
+        # Once stored by this version they stay
+        now = self.wire(led_mode=11, led_mode_idle=2, led_mode_startup=8)
+        self.assertEqual(self.run_script("esp32s3", [f"stored {self.stored(now)}", "reload", "read"])[1:], [now])
 
     def test_the_stored_part_never_changes(self):
         """Fails when a setting of 4.3 and 4.4 is moved, renamed or has another kind."""

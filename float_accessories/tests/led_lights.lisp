@@ -47,36 +47,36 @@
     (after 0.05)
 })
 
-; ---- Every mode, both ways round: effect, palette, front and rear color, speed, cycle
+; ---- Every pattern, both ways round: effect, palette, front and rear color, speed, cycle
 ; and value. The numbers fix the contract with the LED strip library.
 (def expected '(
     (2 0 0x00FFFFFFu32 0x00FF0000u32 32 0 0)
     (8 0 0u32 0u32 0 0 127)
-    (2 0 0x0000FFFFu32 0x00FF00FFu32 32 0 0)
-    (2 0 0x000000FFu32 0x0000FF00u32 32 0 0)
-    (2 0 0x00FFFF00u32 0x0000FF00u32 32 0 0)
+    (7 0 0x00FFFFFFu32 0x00FF0000u32 0 1100 (size 8))
+    (14 3 0u32 0u32 0 6000 0)
+    (18 10 0u32 0u32 0 3000 0)
     (5 1 0u32 0u32 0 4224 0)
-    (9 0 0x00FFFFFFu32 0x00FFFFFFu32 0 211 0)
+    (9 0 0x00FFFFFFu32 0x00FF0000u32 0 211 0)
     (5 4 0u32 0u32 0 614 0)
-    nil
-    (10 0 0x00FF0000u32 0x00FF0000u32 0 1000 0)
+    (6 0 0x00FFFFFFu32 0x00FF0000u32 96 3500 0)
+    (10 0 0x00FFFFFFu32 0x00FF0000u32 0 1000 (size 8))
     (11 0 0u32 0u32 0 792 0)
-    (2 0 0x00FFFFFFu32 0x00FF0000u32 32 0 0)))
-(defun check-mode (mode head tail) {
-    (setup-with (list (cons 'led-mode mode)))
-    (if (= mode 8) {
-        ; Directional rave: a white head and a rainbow tail
-        (expect (assoc looks head) '(2 0 0x00FFFFFFu32 32 204 0))
-        (expect (assoc looks tail) '(5 4 0u32 0 204 614))
-    } {
-        (var e (ix expected (if (and (>= mode 0) (< mode 12)) mode 0)))
-        (expect (assoc looks head) (list (ix e 0) (ix e 1) (ix e 2) (ix e 4) 204 (ix e 5)))
-        (expect (assoc looks tail) (list (ix e 0) (ix e 1) (ix e 3) (ix e 4) 204 (ix e 5)))
-        (expect (value head) (ix e 6))
-        (expect (value tail) (ix e 6))
+    (13 0 0x00FFFFFFu32 0x00FF0000u32 0 2000 0)
+    (16 0 0x00FFFFFFu32 0x00FF0000u32 0 1040 0)))
+; On the front of the board while riding forward or backward: segment 1 or 2
+(defun check-patterns (front rear head tail) {
+    (setup-with (list (cons 'led-mode front) (cons 'led-mode-rear rear)))
+    (loopforeach side (list (list head front 2) (list tail rear 3)) {
+        (var pattern (ix side 1))
+        (var e (ix expected (if (and (>= pattern 0) (< pattern 13)) pattern 0)))
+        (expect (assoc looks (ix side 0)) (list (ix e 0) (ix e 1) (ix e (ix side 2)) (ix e 4) 204 (ix e 5)))
+        (expect (value (ix side 0)) (ix e 6))
     })
 })
-(looprange mode -1 14 (check-mode mode 1 2))
+(looprange pattern -1 15 {
+    (check-patterns pattern pattern 1 2)
+    (check-patterns pattern (- 12 pattern) 1 2)
+})
 ; A reversal counts once it has lasted a quarter of a second.
 (setq rpm -1500.0)
 (setup-with nil)
@@ -87,7 +87,7 @@
 (expect (color 1) 0x00FF0000u32)
 (expect (color 2) 0x00FFFFFFu32)
 (expect (led-direction) -1)
-(looprange mode -1 14 (check-mode mode 2 1))
+(looprange pattern -1 15 (check-patterns pattern (- 12 pattern) 2 1))
 ; A blip does not, and wheelslip is ignored.
 (setq rpm 1500.0) (after 0.05) (after 0.2)
 (setq rpm -1500.0) (after 0.1)
@@ -110,7 +110,7 @@
             ((= choice 1) 0xFF000000u32)
             ((= choice 2) 0x00FFFFFFu32)
             (t 0xFFFFFFFFu32)))
-        (setup-with (list '(led-mode . 6)
+        (setup-with (list '(led-mode . 6) '(led-mode-rear . 6) '(led-color-rear . 0xFFFFFF)
             (cons 'led-front-type type) (cons 'led-front-white-output choice)
             (cons 'led-rear-type (- 4 type)) (cons 'led-rear-white-output choice)))
         (expect (color 1) wanted)
@@ -118,14 +118,14 @@
     }))
 
 ; ---- Only changes are passed on, everything again after a new setup.
-(setup-with '((led-mode . 2)))
+(setup-with nil)
 (expect (length calls) 10)
 (setq calls nil)
 (after 0.05)
 (expect calls nil)
 (setq led-brightness 0.4) (after 0.05)
-(expect calls '((look 1 2 0 0x0000FFFFu32 32 102 0) (val 1 0)
-    (look 2 2 0 0x00FF00FFu32 32 102 0) (val 2 0) (look 3 5 1 0u32 0 102 4224) (val 3 0)))
+(expect calls '((look 1 2 0 0x00FFFFFFu32 32 102 0) (val 1 0)
+    (look 2 2 0 0x00FF0000u32 32 102 0) (val 2 0) (look 3 5 1 0u32 0 102 4224) (val 3 0)))
 (setq led-brightness 0.8)
 (def segs '(0 -1 2 -1 -1))
 (setup-with nil)
@@ -135,7 +135,7 @@
 ; ---- Brightness, highbeams and the brake light
 (setq led-highbeam-on 1)
 (setq hb-pwm-channels '(0))
-(def highbeams '((led-mode . 2) (led-dim-on-highbeam-ratio . 0.5) (led-brake-light-enabled . 1)
+(def highbeams '((led-dim-on-highbeam-ratio . 0.5) (led-brake-light-enabled . 1)
     (led-front-highbeam-mode . 1) (led-front-highbeam-pin . 7)
     (led-rear-highbeam-mode . 2) (led-rear-highbeam-min . 0.2) (led-rear-highbeam-max . 0.7)
     (led-rear-type . 3) (led-rear-white-output . 1)))
@@ -170,7 +170,7 @@
 
 ; ---- Idle: the idle mode, then off, except for the status bar. Not while testing the
 ; footpads, and riding wakes them.
-(def idle '((led-mode . 2) (led-mode-idle . 5) (idle-timeout . 2) (idle-timeout-shutoff . 5)))
+(def idle '((led-mode-idle . 5) (idle-timeout . 2) (idle-timeout-shutoff . 5)))
 (setup-with idle)
 (setq state 0) (after 1.0)
 (expect (effect 1) FX-SOLID)
@@ -188,7 +188,7 @@
 
 ; ---- Which display wins: charging, no connection, disabled, footpad test, battery.
 (setq state 15) (setq handtest-mode t) (setq fresh nil) (setq bms-charger-just-plugged t)
-(setup-with '((led-mode . 1)))
+(setup-with (both 1))
 (expect (list (effect 1) (ix (assoc looks 1) 3)) (list FX-GAUGE 32))
 (setq bms-charger-just-plugged nil) (after 0.05)
 (expect (list (effect 1) (effect 0)) (list FX-BREATHE FX-BREATHE))
@@ -200,7 +200,8 @@
 (setq handtest-mode nil) (after 0.05)
 (expect (list (effect 1) (value 1)) (list FX-GAUGE 127))
 (setq battery-fresh nil) (after 0.05)
-(expect (list (effect 1) (color 1)) (list FX-SOLID 0x00FFFFFFu32))
+; Without battery data, the colors
+(expect (list (effect 1) (color 1) (effect 2) (color 2)) (list FX-SOLID 0x00FFFFFFu32 FX-SOLID 0x00FF0000u32))
 ; Charging shows when set to, but not while riding.
 (setq bms-is-charging t) (after 0.05)
 (expect (effect 1) FX-SOLID)
@@ -250,7 +251,7 @@
 ; ---- Mall grab: a short press switches the lights, a long one the highbeam, and
 ; both are saved.
 (setq state 0) (setq pitch-angle 80.0)
-(setup-with '((led-mode . 2) (led-mall-grab-enabled . 1)))
+(setup-with '((led-mall-grab-enabled . 1)))
 (expect (list (effect 1) (brightness 1)) (list FX-GAUGE 102))
 (setq switch-state 3) (after 0.05) (after 0.5)
 (setq switch-state 0) (after 0.05)
@@ -270,13 +271,16 @@
 
 ; ---- Effect speed and color theme: palette and cycle of the front
 (defun effect-look (mode speed colors) {
-    (setup-with (list (cons 'led-mode mode) (cons 'led-effect-speed speed) (cons 'led-color-theme colors)))
+    (setup-with (append (both mode) (list (cons 'led-effect-speed speed) (cons 'led-color-theme colors))))
     (list (ix (assoc looks 1) 1) (ix (assoc looks 1) 5))
 })
 (setq state 1) (setq switch-state 3) (setq led-on 1) (setq pitch-angle 0.0) (setq tot-current 0.0) (setq fresh t)
 (expect (effect-look 5 50 3) '(3 8448))
 (expect (effect-look 5 200 10) '(18 2112))
-; Not above three cycles a second, and flashing not faster than normal
+(expect (effect-look 3 100 4) '(4 6000))
+(expect (effect-look 4 100 7) '(14 3000))
+; Not above three flashes a second, and flashing not faster than normal
+(expect (effect-look 12 200 3) '(0 668))
 (expect (effect-look 7 200 0) '(4 334))
 (expect (effect-look 6 200 3) '(0 211))
 (expect (effect-look 6 50 0) '(0 422))
@@ -286,61 +290,78 @@
 (expect (effect-look 5 9999 -1) '(1 2112))
 ; The brake light keeps its speed and color
 (setq tot-current -10.0)
-(setup-with '((led-mode . 5) (led-effect-speed . 50) (led-color-theme . 3) (led-brake-light-enabled . 1)))
+(setup-with '((led-mode . 5) (led-mode-rear . 5) (led-effect-speed . 50) (led-color-theme . 3) (led-brake-light-enabled . 1)))
 (expect (assoc looks 2) '(9 0 0x00FF0000u32 0 204 176))
 (setq tot-current 0.0)
 
-; ---- Custom colors, at full strength and never black
-(defun colors (front rear effect) (list (cons 'led-color-front front) (cons 'led-color-rear rear) (cons 'led-effect-color effect)))
+; Idle has its own patterns, colors, speed and theme, and so has startup.
+(setup-with '((led-effect-speed . 50) (led-color-theme . 3) (idle-timeout . 1)
+    (led-mode-idle . 5) (led-mode-idle-rear . 9) (led-color-idle-rear . 0x0000FF)
+    (led-effect-speed-idle . 200) (led-color-theme-idle . 4)))
+; The footpad and the button follow
+(expect (list (assoc looks 3) (assoc looks 4)) '((5 3 0u32 0 204 8448) (5 3 0u32 0 102 8448)))
+(setq state 11) (after 0.05) (after 1.0)
+(expect (list (assoc looks 1) (assoc looks 2)) '((5 4 0u32 0 51 2112) (10 0 0x000000FFu32 0 51 500)))
+(expect (list (assoc looks 3) (assoc looks 4)) '((5 4 0u32 0 51 2112) (5 4 0u32 0 102 2112)))
+(setq state 1)
+
+; ---- The footpad and the button have any pattern, with a color of their own.
+(setup-with '((led-mode-footpad . 2) (led-color-footpad . 0x00FF00) (led-mode-button . 0) (led-color-button . 0x0000FF)
+    (led-tail-length . 3)))
+(expect (list (assoc looks 3) (value 3)) '((7 0 0x0000FF00u32 0 204 1100) (size 3)))
+(expect (assoc looks 4) '(2 0 0x000000FFu32 32 102 0))
+(setup-with '((led-mode-footpad . 1) (led-mode-button . 99)))
+(expect (list (effect 3) (value 3) (effect 4)) (list FX-GAUGE 127 FX-SOLID))
+
+; ---- Colors, at full strength and never black
+(defun colors (front rear) (list (cons 'led-color-front front) (cons 'led-color-rear rear)))
 (defun shown () (list (color 1) (color 2)))
-(setup-with (cons '(led-mode . 11) (colors 0x00FF00 0x0000FF 0)))
+(setup-with (colors 0x00FF00 0x0000FF))
 (expect (shown) '(0x0000FF00u32 0x000000FFu32))
-(setup-with (cons '(led-mode . 11) (colors 0x400020 0 0)))
+(setup-with (colors 0x400020 0))
 (expect (shown) '(0x00FF007Fu32 0x00FFFFFFu32))
-(setup-with (append '((led-mode . 11) (led-front-white-output . 1)) (colors 0x808080 0x010101 0)))
+(setup-with (append '((led-front-white-output . 1)) (colors 0x808080 0x010101)))
 (expect (shown) '(0x00FFFFFFu32 0x00FFFFFFu32))
 ; White uses the white LEDs of a strip that has them
-(lights-setup segs (append '((led-mode . 11) (led-front-type . 2) (led-front-white-output . 1)) (colors 0xFFFFFF 0xFF0000 0)))
+(lights-setup segs (append '((led-front-type . 2) (led-front-white-output . 1)) (colors 0xFFFFFF 0xFF0000)))
 (after 0.05)
 (expect (shown) '(0xFF000000u32 0x00FF0000u32))
 ; They change sides with the direction
-(setup-with (cons '(led-mode . 11) (colors 0x00FF00 0x0000FF 0)))
+(setup-with (colors 0x00FF00 0x0000FF))
 (setq rpm -1500.0) (after 0.05) (after 0.3)
 (expect (shown) '(0x000000FFu32 0x0000FF00u32))
 (setq rpm 1500.0) (after 0.05) (after 0.3)
-; Knight Rider has the effect color, the brake light and Strobe do not
+; The brake light keeps its color
 (setq tot-current -10.0)
-(setup-with (append '((led-mode . 9) (led-brake-light-enabled . 1)) (colors 0 0 0x00FF00)))
+(setup-with (append '((led-brake-light-enabled . 1)) (both 9) (colors 0x00FF00 0x00FF00)))
 (expect (shown) '(0x0000FF00u32 0x00FF0000u32))
 (setq tot-current 0.0)
-(setup-with (cons '(led-mode . 6) (colors 0 0 0x00FF00)))
-(expect (shown) '(0x00FFFFFFu32 0x00FFFFFFu32))
 
-; ---- Trying a mode: 10 seconds, whatever the board shows, but not while riding
+; ---- Trying: 10 seconds, whatever the board shows, but not while riding
 (defun try-shows (now-state now-fresh now-on) {
     (setq state now-state) (setq fresh now-fresh) (setq led-on now-on)
-    (setup-with '((led-mode . 2) (led-mode-idle . 3) (idle-timeout . 1) (idle-timeout-shutoff . 5)))
+    (setup-with '((led-mode-idle . 3) (idle-timeout . 1) (idle-timeout-shutoff . 5)))
     (after 0.05) (after 2.0) (after 10.0)
     (var before (map (fn (i) (assoc looks i)) '(1 2)))
     (setq saved nil)
-    (led-try 11 100 0 0x00FF00 0x0000FF 0)
+    (led-try 0 0x00FF00 0 0x0000FF 100 0 8 5 0 5 0)
     (after 0.05)
     (expect (shown) '(0x0000FF00u32 0x000000FFu32))
     (expect (brightness 1) 204)
     (after 9.0)
     (expect (shown) '(0x0000FF00u32 0x000000FFu32))
     ; Another one starts the time again
-    (led-try 5 50 3 0 0 0)
+    (led-try 5 0 9 0x0000FF 50 3 4 5 0 5 0)
     (after 0.05)
-    (expect (assoc looks 1) '(5 3 0u32 0 204 8448))
+    (expect (list (assoc looks 1) (assoc looks 2) (value 2)) '((5 3 0u32 0 204 8448) (10 0 0x000000FFu32 0 204 2000) (size 4)))
     (after 9.0)
     (expect (effect 1) 5)
     (after 1.5) (after 2.0) (after 10.0)
     (expect (map (fn (i) (assoc looks i)) '(1 2)) before)
     (expect saved nil)
     ; Ended early
-    (led-try 11 100 0 0x00FF00 0x0000FF 0) (after 0.05)
-    (led-try -1 0 0 0 0 0) (after 0.05) (after 2.0) (after 10.0)
+    (led-try 0 0x00FF00 0 0x0000FF 100 0 8 5 0 5 0) (after 0.05)
+    (led-try -1 0 0 0 0 0 0 0 0 0 0) (after 0.05) (after 2.0) (after 10.0)
     (expect (map (fn (i) (assoc looks i)) '(1 2)) before)
 })
 (setq rpm 0.0)
@@ -352,8 +373,8 @@
 (setq bms-is-charging nil) (setq bms-charger-just-plugged nil)
 ; Riding, nothing changes and the brake light works. Starting to ride ends it.
 (setq state 1) (setq fresh t) (setq led-on 1)
-(setup-with '((led-mode . 2) (led-brake-light-enabled . 1)))
-(led-try 11 100 0 0x00FF00 0x0000FF 0) (after 0.05)
+(setup-with (append '((led-brake-light-enabled . 1)) (colors 0x00FFFF 0xFF00FF)))
+(led-try 0 0x00FF00 0 0x0000FF 100 0 8 5 0 5 0) (after 0.05)
 (expect (shown) '(0x0000FFFFu32 0x00FF00FFu32))
 (setq state 11) (after 0.05)
 (expect (shown) '(0x0000FF00u32 0x000000FFu32))

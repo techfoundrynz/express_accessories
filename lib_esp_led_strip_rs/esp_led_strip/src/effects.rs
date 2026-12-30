@@ -160,14 +160,16 @@ impl Segment {
                 let w3 = triangle(along + 85 + ph / 20);
                 ((w1 + w3) / 2, 64 + w2 * 191 / 255)
             }
-            FX_CANDLE => {
+            FX_CANDLE | FX_FIRE => {
                 // Smooth noise per pixel, interpolated between flicker steps
-                if color == 0 {
+                if color == 0 && self.fx == FX_CANDLE {
                     color = 0xFF9329;
                 }
                 let (t, f) = (ph / 128, (ph & 127) * 2);
                 let (b1, b2) = (noise(i, t) & 0xFF, noise(i, t + 1) & 0xFF);
-                (0, 100 + (b1 * (255 - f) + b2 * f) / 255 * 155 / 255)
+                let heat = (b1 * (255 - f) + b2 * f) / 255;
+                // Within the first three colours, as the palette wraps after the last
+                (40 + heat * 150 / 255, 100 + heat * 155 / 255)
             }
             FX_HEARTBEAT => {
                 // Strong thump, short gap, weaker thump, rest with a faint glow
