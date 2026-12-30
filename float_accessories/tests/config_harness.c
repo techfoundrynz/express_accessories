@@ -28,9 +28,9 @@ const vesc_c_if *test_if = &table;
 static struct { char name[32]; extension_fptr fn; } exts[32];
 static int ext_count, live;
 static lib_info info;
-static bool fail_store, has_stored, locked;
+static bool fail_store, locked;
 static uint8_t flash[4096];
-static size_t flash_size;
+static size_t flash_size; /* every word before it is stored */
 
 static int (*get_cfg)(uint8_t *, bool);
 static bool (*set_cfg)(uint8_t *);
@@ -87,19 +87,22 @@ static void **get_arg(uint32_t address) { (void)address; return &info.arg; }
 
 static bool store(eeprom_var *data, int base, int count) {
 	bool ok = !fail_store;
-	assert(base == 0 && count * 4 <= (int)sizeof(flash) && !locked);
+	assert(base * 4 <= (int)flash_size && (base + count) * 4 <= (int)sizeof(flash) && !locked);
 	printf("  store %d words%s\n", count, ok ? "" : " fails");
 	fail_store = false;
 	if (ok) {
-		memcpy(flash, data, flash_size = count * 4);
-		has_stored = true;
+		size_t end = (base + count) * 4;
+		memcpy(flash + base * 4, data, count * 4);
+		if (end > flash_size) flash_size = end;
 	}
 	return ok;
 }
 static bool load(eeprom_var *data, int base, int count) {
-	assert(base == 0 && count * 4 <= (int)sizeof(flash));
-	if (has_stored) memcpy(data, flash, count * 4);
-	return has_stored;
+	/* like the firmware, which reads word by word up to one that is missing */
+	size_t start = base * 4, end = start + count * 4;
+	assert(end <= sizeof(flash));
+	if (start < flash_size) memcpy(data, flash + start, (end < flash_size ? end : flash_size) - start);
+	return end <= flash_size;
 }
 static void add_config(int (*get)(uint8_t *, bool), bool (*set)(uint8_t *), int (*xml)(uint8_t **)) {
 	uint8_t *data = NULL;
@@ -213,7 +216,7 @@ int main(int argc, char **argv) {
 			unhex(rest, data, sizeof(data));
 			printf("write %d\n", set_cfg(data));
 		} else if (!strcmp(word, "stored")) {
-			if (rest) has_stored = unhex(rest, flash, sizeof(flash)) > 0;
+			if (rest) flash_size = unhex(rest, flash, sizeof(flash));
 			else hex(flash, flash_size);
 		} else if (!strcmp(word, "fail")) {
 			fail_store = true;

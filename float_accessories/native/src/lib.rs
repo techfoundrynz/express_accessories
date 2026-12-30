@@ -12,7 +12,7 @@ mod bms;
 mod config;
 mod protocol;
 
-use config::{pin_from, valid_pin, Data, Field, Slot, Symbols, Wire, CONFIG_LEN, XML_LEN};
+use config::{pin_from, valid_pin, Data, Field, Slot, Symbols, Wire, CONFIG_LEN, STORED_LEN, STORED_SIGNATURE, XML_LEN};
 use core::ffi::{c_int, c_void};
 use vesc_express::{extensions, library_state, vesc, Error, LibInfo, Mutex, Value, Zeroed};
 
@@ -35,17 +35,24 @@ library_state!(fn state() -> Mutex<Config>);
 
 // ---- Storage ----------------------------------------------------------------
 
-const WORDS: usize = CONFIG_LEN.div_ceil(4);
+/// The settings that 4.3 and 4.4 have, as they store them
+const OLD_WORDS: usize = STORED_LEN.div_ceil(4);
+const NEW_LEN: usize = CONFIG_LEN - STORED_LEN;
+const NEW_WORDS: usize = NEW_LEN.div_ceil(4);
+/// With the length of the newer settings in the low half
+const NEW_MARK: u32 = 0xFA45_0000;
 
 #[repr(C, align(4))]
 struct Stored {
-    wire: Wire,
-    padding: [u8; WORDS * 4 - CONFIG_LEN],
+    old: [u8; OLD_WORDS * 4],
+    mark: u32,
+    new: [u8; NEW_WORDS * 4],
 }
 
-/// The place of the config in the eeprom storage
-fn eeprom(stored: &mut Stored) -> (*mut u32, c_int, c_int) {
-    (stored as *mut Stored as *mut u32, 0, WORDS as c_int)
+const EMPTY: Stored = Stored { old: [0; OLD_WORDS * 4], mark: 0, new: [0; NEW_WORDS * 4] };
+
+fn read<T>(place: &mut T, base: usize, bytes: usize) -> bool {
+    unsafe { (vesc().read_eeprom_var)(place as *mut T as *mut _, base as c_int, bytes.div_ceil(4) as c_int) }
 }
 
 fn report_pin(field: &Field) {
@@ -58,9 +65,12 @@ fn store(data: &Data, wire: &Wire) -> bool {
         report_pin(field);
         return false;
     }
-    let mut stored = Stored { wire: *wire, padding: [0; WORDS * 4 - CONFIG_LEN] };
-    let (words, base, count) = eeprom(&mut stored);
-    let ok = unsafe { (vesc().store_eeprom_var)(words, base, count) };
+    let mut stored = Stored { mark: NEW_MARK | NEW_LEN as u32, ..EMPTY };
+    stored.old[..STORED_LEN].copy_from_slice(&wire[..STORED_LEN]);
+    stored.old[..4].copy_from_slice(&STORED_SIGNATURE.to_be_bytes());
+    stored.new[..NEW_LEN].copy_from_slice(&wire[STORED_LEN..]);
+    let words = size_of::<Stored>() / 4;
+    let ok = unsafe { (vesc().store_eeprom_var)(&mut stored as *mut Stored as *mut _, 0, words as c_int) };
     if !ok {
         unsafe { (vesc().printf)(c"facfg: eeprom write failed".as_ptr()) };
     }
@@ -69,24 +79,30 @@ fn store(data: &Data, wire: &Wire) -> bool {
 
 /// Load the stored config and offer it to VESC Tool.
 fn start(state: &Mutex<Config>, data: &'static Data) {
-    let mut stored = Stored { wire: [0; CONFIG_LEN], padding: [0; WORDS * 4 - CONFIG_LEN] };
-    let (words, base, count) = eeprom(&mut stored);
-    let found = unsafe { (vesc().read_eeprom_var)(words, base, count) };
-    // Stored configs from a different layout must be restored from an XML backup in VESC
+    let (mut stored, mut wire) = (EMPTY, data.defaults());
+    // Stored configs from another layout must be restored from an XML backup in VESC
     // Tool, which matches fields by name.
-    if !found || !data.accepts(&stored.wire) {
+    if read(&mut stored.old, 0, STORED_LEN) && stored.old[..4] == STORED_SIGNATURE.to_be_bytes() {
+        wire[4..STORED_LEN].copy_from_slice(&stored.old[4..STORED_LEN]);
+        // Another version may have stored fewer or more of the newer settings
+        if read(&mut stored.mark, OLD_WORDS, 4) && stored.mark & 0xFFFF_0000 == NEW_MARK {
+            let len = (stored.mark as usize & 0xFFFF).min(NEW_LEN);
+            if read(&mut stored.new, OLD_WORDS + 1, len) {
+                wire[STORED_LEN..][..len].copy_from_slice(&stored.new[..len]);
+            }
+        }
+    } else {
         unsafe { (vesc().printf)(c"facfg: no stored config, using defaults".as_ptr()) };
-        stored.wire = data.defaults();
     }
     // Keep stored values visible for correction, but ext-facfg-get maps invalid pins to
     // unassigned. Loading never silently rewrites the backup.
-    if let Some(field) = data.invalid_pin(&stored.wire) {
+    if let Some(field) = data.invalid_pin(&wire) {
         report_pin(field);
     }
     {
         let mut config = state.lock();
         config.data = Some(data);
-        config.wire = stored.wire;
+        config.wire = wire;
     }
     unsafe { (vesc().conf_custom_add_config)(get_config, set_config, get_xml) };
 }
