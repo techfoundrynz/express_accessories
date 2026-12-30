@@ -23,6 +23,7 @@
 (defun integration-select (id) nil)
 (defun bms-stop-backend () nil)
 (defun stop-log () nil)
+(defun sdlog-stop () nil)
 (defun gnss-loop () nil)
 (def spawned nil)
 (defun spawn-with-restart (name stack f) { (setq spawned (cons name spawned)) 7 })
