@@ -65,8 +65,9 @@ Item {
       id: cardRoot
       property string title: ""
       property string subtitle: ""
-      property alias headerRight: headerRightSlot.children
-      default property alias body: bodyCol.children
+      property string badgeText: ""
+      property string badgeKind: "neutral"
+      default property alias body: bodyCol.data
       Layout.fillWidth: true
       radius: theme.cardRadius
       color: theme.cardBg
@@ -85,7 +86,7 @@ Item {
         RowLayout {
           Layout.fillWidth: true
           spacing: 10
-          visible: cardRoot.title !== "" || headerRightSlot.children.length > 0
+          visible: cardRoot.title !== "" || cardRoot.badgeText !== ""
 
           ColumnLayout {
             Layout.fillWidth: true
@@ -108,9 +109,10 @@ Item {
               visible: text !== ""
             }
           }
-          RowLayout {
-            id: headerRightSlot
-            spacing: 8
+          FaBadge {
+            visible: cardRoot.badgeText !== ""
+            text: cardRoot.badgeText
+            kind: cardRoot.badgeKind
             Layout.alignment: Qt.AlignVCenter
           }
         }
@@ -327,6 +329,41 @@ Item {
       }
     }
 
+    Component {
+      id: faComboDelegate
+      ItemDelegate {
+        id: delItem
+        readonly property var ownerCombo: ListView.view ? ListView.view.ownerCombo : null
+        readonly property bool isCurrent: ownerCombo ? (ownerCombo.currentIndex === index) : false
+        width: ListView.view ? ListView.view.width : 200
+        implicitHeight: 42
+        leftPadding: 12
+        rightPadding: 12
+        topPadding: 0
+        bottomPadding: 0
+        highlighted: ownerCombo ? (ownerCombo.highlightedIndex === index) : false
+        background: Rectangle {
+          radius: 6
+          color: delItem.isCurrent ? theme.accentSoft
+            : (delItem.highlighted || delItem.hovered || delItem.down) ? theme.surface2 : "transparent"
+          border.width: delItem.isCurrent ? 1 : 0
+          border.color: delItem.isCurrent ? theme.accent : "transparent"
+        }
+        contentItem: Text {
+          text: {
+            var role = delItem.ownerCombo ? delItem.ownerCombo.textRole : ""
+            if (role && modelData && typeof modelData === "object") return String(modelData[role])
+            return modelData !== undefined ? String(modelData) : ""
+          }
+          color: theme.textPrimary
+          font.pixelSize: 14
+          font.bold: delItem.isCurrent
+          elide: Text.ElideRight
+          verticalAlignment: Text.AlignVCenter
+        }
+      }
+    }
+
     component FaComboBox: ComboBox {
       id: combo
       Layout.fillWidth: true
@@ -336,6 +373,7 @@ Item {
       topPadding: 0
       bottomPadding: 0
       font.pixelSize: 14
+      delegate: faComboDelegate
 
       background: Rectangle {
         radius: theme.ctrlRadius
@@ -378,25 +416,6 @@ Item {
         }
       }
 
-      delegate: ItemDelegate {
-        width: combo.width
-        height: 44
-        highlighted: combo.highlightedIndex === index
-        background: Rectangle {
-          color: highlighted ? theme.accentSoft : "transparent"
-        }
-        contentItem: Text {
-          leftPadding: 6
-          rightPadding: 6
-          text: combo.textRole ? (Array.isArray(combo.model) ? modelData[combo.textRole] : model[combo.textRole]) : modelData
-          color: highlighted ? theme.textPrimary : theme.textPrimary
-          font.pixelSize: 14
-          font.bold: combo.currentIndex === index
-          verticalAlignment: Text.AlignVCenter
-          elide: Text.ElideRight
-        }
-      }
-
       popup: Popup {
         y: combo.height + 4
         width: combo.width
@@ -409,6 +428,8 @@ Item {
           radius: theme.ctrlRadius
         }
         contentItem: ListView {
+          id: comboList
+          property var ownerCombo: combo
           clip: true
           implicitHeight: contentHeight
           model: combo.popup.visible ? combo.delegateModel : null
@@ -629,6 +650,10 @@ Item {
           Layout.fillWidth: true
           Layout.minimumWidth: 44
           implicitHeight: 42
+          topPadding: 0
+          bottomPadding: 0
+          leftPadding: 6
+          rightPadding: 6
           horizontalAlignment: TextInput.AlignHCenter
           verticalAlignment: TextInput.AlignVCenter
           color: spRoot.enabled ? theme.textPrimary : theme.textMuted
@@ -707,14 +732,14 @@ Item {
           Layout.fillWidth: true
           text: metricRoot.label
           color: theme.textSecondary
-          font.pixelSize: 11.5
+          font.pixelSize: 12
           elide: Text.ElideRight
         }
         Text {
           Layout.fillWidth: true
           text: metricRoot.value
           color: theme.textPrimary
-          font.pixelSize: 14.5
+          font.pixelSize: 15
           font.bold: true
           elide: Text.ElideRight
         }
@@ -727,7 +752,7 @@ Item {
       property string summary: ""
       property string badgeText: ""
       property bool expanded: false
-      default property alias content: discBody.children
+      default property alias content: discBody.data
 
       Layout.fillWidth: true
       radius: theme.cardRadius
@@ -784,7 +809,7 @@ Item {
                 Layout.fillWidth: true
                 text: disc.summary
                 color: theme.textSecondary
-                font.pixelSize: 12.5
+                font.pixelSize: 12
                 elide: Text.ElideRight
                 visible: text !== ""
               }
@@ -858,7 +883,9 @@ Item {
 
     component FaHbPosField: TextField {
       Layout.fillWidth: true; Layout.minimumWidth: 40; implicitHeight: 42
+      topPadding: 0; bottomPadding: 0; leftPadding: 4; rightPadding: 4
       horizontalAlignment: TextInput.AlignHCenter
+      verticalAlignment: TextInput.AlignVCenter
       placeholderText: "-"; placeholderTextColor: theme.textMuted
       color: theme.textPrimary; font.pixelSize: 14; font.bold: true
       inputMethodHints: Qt.ImhDigitsOnly
@@ -870,6 +897,7 @@ Item {
     }
 
     // ---- Core Application State ----
+    readonly property int bmsFaultBits: bmsStatusTemp >= 0 ? (bmsStatusTemp & 0x0F) : 0
     property int pubmotePairCode: -1
     property int pubmotePairingState: 0
     property bool pairingTimeout: false
@@ -1757,7 +1785,7 @@ Item {
           Layout.fillWidth: true
           text: confirmBodyText
           color: theme.textSecondary
-          font.pixelSize: 13.5
+          font.pixelSize: 13
           wrapMode: Text.WordWrap
         }
 
@@ -1907,7 +1935,7 @@ Item {
              pubmotePairingState === 2 ? "Pubmote found. Confirm the code on your remote and tap Accept." :
              "Pairing…"
           color: pubmotePairingState === 2 ? theme.ok : theme.accentText
-          font.pixelSize: 13.5
+          font.pixelSize: 13
           font.bold: true
           wrapMode: Text.WordWrap
           horizontalAlignment: Text.AlignHCenter
@@ -2007,11 +2035,11 @@ Item {
           Layout.fillHeight: true
           clip: true
           rightPadding: 8
-          contentWidth: availableWidth
+          contentWidth: width
           ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
           ColumnLayout {
-            width: simScroll.availableWidth
+            width: simScroll.width - simScroll.rightPadding
             spacing: 12
 
             FaBanner {
@@ -2264,7 +2292,7 @@ Item {
           Layout.fillWidth: true
           text: "Enter 16 hex bytes (32 hex characters) for both Key and Counter."
           color: theme.textSecondary
-          font.pixelSize: 12.5
+          font.pixelSize: 12
           wrapMode: Text.WordWrap
         }
 
@@ -2285,10 +2313,15 @@ Item {
             id: keyInput
             Layout.fillWidth: true
             implicitHeight: 44
+            leftPadding: 12
+            rightPadding: 12
+            topPadding: 0
+            bottomPadding: 0
+            verticalAlignment: TextInput.AlignVCenter
             placeholderText: "e.g. FFAABBCC..."
             placeholderTextColor: theme.textMuted
             color: theme.textPrimary
-            font.pixelSize: 13.5
+            font.pixelSize: 13
             onTextChanged: keySettingPopup.keyErr = ""
             background: Rectangle {
               radius: theme.ctrlRadius
@@ -2316,10 +2349,15 @@ Item {
             id: counterInput
             Layout.fillWidth: true
             implicitHeight: 44
+            leftPadding: 12
+            rightPadding: 12
+            topPadding: 0
+            bottomPadding: 0
+            verticalAlignment: TextInput.AlignVCenter
             placeholderText: "e.g. 00112233..."
             placeholderTextColor: theme.textMuted
             color: theme.textPrimary
-            font.pixelSize: 13.5
+            font.pixelSize: 13
             onTextChanged: keySettingPopup.keyErr = ""
             background: Rectangle {
               radius: theme.ctrlRadius
@@ -2915,7 +2953,10 @@ Item {
       x: Math.round((parent.width - width) / 2)
       y: Math.round((parent.height - height) / 2)
       width: Math.min(container.width - 24, 420)
-      height: Math.min(container.height - 40, 540)
+      height: Math.min(container.height - 40,
+        installer ? 230
+          : (!updateData && updateList.length === 0 && updateError !== "")
+            ? Math.max(220, updateErrBanner.implicitHeight + 136) : 540)
       padding: 16
       closePolicy: installer ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
@@ -2966,7 +3007,7 @@ Item {
         Rectangle {
           Layout.fillWidth: true
           Layout.fillHeight: true
-          visible: !updateData
+          visible: !updateData && (updateList.length > 0 || updateError === "")
           color: theme.pageBg
           border.width: 1
           border.color: theme.cardBorder
@@ -3051,11 +3092,11 @@ Item {
             anchors.fill: parent
             anchors.margins: 12
             clip: true
-            contentWidth: availableWidth
+            contentWidth: width
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             Text {
-              width: updateConfirm.availableWidth
+              width: updateConfirm.width
               wrapMode: Text.WordWrap
               color: theme.textPrimary
               font.pixelSize: 14
@@ -3067,6 +3108,7 @@ Item {
         }
 
         FaBanner {
+          id: updateErrBanner
           visible: updateError !== ""
           text: updateError
           kind: "err"
@@ -3265,6 +3307,8 @@ Item {
               modal: true
               dim: false
               closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside | Popup.CloseOnReleaseOutside
+              enter: Transition { NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 100 } }
+              exit: Transition { NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 80 } }
 
               background: Rectangle {
                 color: theme.cardBg
@@ -3273,7 +3317,8 @@ Item {
                 radius: theme.cardRadius
               }
 
-              contentItem: ColumnLayout {
+              ColumnLayout {
+                width: parent.width
                 spacing: 7
 
                 RowLayout {
@@ -3437,7 +3482,7 @@ Item {
           Text {
             Layout.fillWidth: true
             color: theme.textSecondary
-            font.pixelSize: 13.5
+            font.pixelSize: 13
             wrapMode: Text.WordWrap
             text: bootStatusText()
           }
@@ -3538,6 +3583,7 @@ Item {
         visible: packageReady && tabBar.currentIndex === 1 && mainLayout.enabledFeatureCount > 0
 
         Flickable {
+          id: featureChipFlick
           anchors.fill: parent
           anchors.leftMargin: 12
           anchors.rightMargin: 12
@@ -3546,12 +3592,36 @@ Item {
           clip: true
           flickableDirection: Flickable.HorizontalFlick
 
+          function ensureActiveChipVisible() {
+            var maxX = Math.max(0, contentWidth - width)
+            if (maxX <= 0) { contentX = 0; return }
+            for (var i = 0; i < chipRepeater.count; i++) {
+              var it = chipRepeater.itemAt(i)
+              if (it && it.visible && it.active) {
+                var left = it.x
+                var right = it.x + it.width
+                if (left < contentX) contentX = Math.max(0, left - 8)
+                else if (right > contentX + width) contentX = Math.min(maxX, right - width + 8)
+                return
+              }
+            }
+          }
+
+          Connections {
+            target: container
+            onActiveConfigSectionChanged: Qt.callLater(featureChipFlick.ensureActiveChipVisible)
+          }
+          onWidthChanged: Qt.callLater(ensureActiveChipVisible)
+          onContentWidthChanged: Qt.callLater(ensureActiveChipVisible)
+          onVisibleChanged: if (visible) Qt.callLater(ensureActiveChipVisible)
+
           Row {
             id: chipRow
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
 
             Repeater {
+              id: chipRepeater
               model: [
                 { idx: 0, label: qsTr("Lights"),   on: ledEnabled.checked },
                 { idx: 1, label: qsTr("Pubmote"),  on: pubmoteEnabled.checked },
@@ -3610,13 +3680,13 @@ Item {
         ScrollView {
           id: controlScroll
           clip: true
-          contentWidth: availableWidth
+          contentWidth: width
           ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
           ScrollBar.vertical.policy: ScrollBar.AsNeeded
           background: Rectangle { color: theme.pageBg }
 
           Item {
-            width: controlScroll.availableWidth
+            width: controlScroll.width
             implicitHeight: scrollContent1.implicitHeight + 28
 
             ColumnLayout {
@@ -3655,9 +3725,14 @@ Item {
               // ---- Light Control ----
               FaCard {
                 visible: ledEnabled.checked
-                title: "Lights"
-                subtitle: "Live controls - apply immediately"
-                headerRight: [
+
+                RowLayout {
+                  Layout.fillWidth: true; spacing: 10
+                  ColumnLayout {
+                    Layout.fillWidth: true; spacing: 2
+                    Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Lights"; color: theme.textPrimary; font.pixelSize: 16; font.bold: true }
+                    Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Live controls - apply immediately"; color: theme.textSecondary; font.pixelSize: 12 }
+                  }
                   FaSwitch {
                     id: ledOn
                     checked: true
@@ -3666,7 +3741,7 @@ Item {
                       handleDebouncedChange()
                     }
                   }
-                ]
+                }
 
                 FaSwitchRow {
                   id: ledHighbeamOn
@@ -3703,7 +3778,7 @@ Item {
                       Layout.fillWidth: true
                       wrapMode: Text.WordWrap
                       color: theme.textSecondary
-                      font.pixelSize: 12.5
+                      font.pixelSize: 12
                       text: "Riding: " + ledMode.displayText + " · Idle: " + ledModeIdle.displayText
                     }
 
@@ -3764,12 +3839,8 @@ Item {
               FaCard {
                 visible: logEnabled.checked
                 title: "SD Logging"
-                headerRight: [
-                  FaBadge {
-                    text: statusTimeout ? "Unknown" : (loggerRunning ? "Running" : "Stopped")
-                    kind: statusTimeout ? "neutral" : (loggerRunning ? "ok" : "neutral")
-                  }
-                ]
+                badgeText: statusTimeout ? "Unknown" : (loggerRunning ? "Running" : "Stopped")
+                badgeKind: statusTimeout ? "neutral" : (loggerRunning ? "ok" : "neutral")
 
                 FaButton {
                   Layout.fillWidth: true
@@ -3815,16 +3886,10 @@ Item {
                 id: bmsStatusCard
                 visible: (owBmsEnabled || ssbmsUartSelected || ssbmsBleSelected) && bmsConnected === 1
                 title: "Battery / BMS"
-                readonly property int faultBits: bmsStatusTemp >= 0 ? (bmsStatusTemp & 0x0F) : 0
-
-                headerRight: [
-                  FaBadge {
-                    text: statusTimeout || bmsStatusTemp < 0 ? "Unknown"
-                      : bmsStatusCard.faultBits === 0 ? "Healthy" : "Fault (" + bmsStatusCard.faultBits + ")"
-                    kind: statusTimeout || bmsStatusTemp < 0 ? "neutral"
-                      : bmsStatusCard.faultBits === 0 ? "ok" : "err"
-                  }
-                ]
+                badgeText: statusTimeout || bmsStatusTemp < 0 ? "Unknown"
+                  : container.bmsFaultBits === 0 ? "Healthy" : "Fault (" + container.bmsFaultBits + ")"
+                badgeKind: statusTimeout || bmsStatusTemp < 0 ? "neutral"
+                  : container.bmsFaultBits === 0 ? "ok" : "err"
 
                 Flow {
                   Layout.fillWidth: true
@@ -3863,13 +3928,13 @@ Item {
         ScrollView {
           id: configScroll
           clip: true
-          contentWidth: availableWidth
+          contentWidth: width
           ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
           ScrollBar.vertical.policy: ScrollBar.AsNeeded
           background: Rectangle { color: theme.pageBg }
 
           Item {
-            width: configScroll.availableWidth
+            width: configScroll.width
             implicitHeight: scrollContent2.implicitHeight + 28
 
             ColumnLayout {
@@ -4951,12 +5016,8 @@ Item {
 
                 FaCard {
                   title: "Pubmote"
-                  headerRight: [
-                    FaBadge {
-                      text: !isPubmotePaired ? "Not Paired" : (pubmoteConnected && !statusTimeout ? "Connected" : "Paired")
-                      kind: !isPubmotePaired ? "neutral" : (pubmoteConnected && !statusTimeout ? "ok" : "warn")
-                    }
-                  ]
+                  badgeText: !isPubmotePaired ? "Not Paired" : (pubmoteConnected && !statusTimeout ? "Connected" : "Paired")
+                  badgeKind: !isPubmotePaired ? "neutral" : (pubmoteConnected && !statusTimeout ? "ok" : "warn")
 
                   GridLayout {
                     Layout.fillWidth: true; columns: 2; columnSpacing: 8; rowSpacing: 8
@@ -4984,25 +5045,24 @@ Item {
 
                 FaCard {
                   id: inputPreviewSection
-                  title: "Input Preview"
-                  subtitle: "Live joystick and button test"
-                  headerRight: [
+
+                  RowLayout {
+                    Layout.fillWidth: true; spacing: 10
+                    ColumnLayout {
+                      Layout.fillWidth: true; spacing: 2
+                      Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Input Preview"; color: theme.textPrimary; font.pixelSize: 16; font.bold: true }
+                      Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Live joystick and button test"; color: theme.textSecondary; font.pixelSize: 12 }
+                    }
                     FaSwitch {
                       id: inputPreviewEnabled
                       checked: false
                     }
-                  ]
+                  }
 
                   ColumnLayout {
                     Layout.fillWidth: true
                     visible: inputPreviewEnabled.checked
                     spacing: 12
-
-                    FaBadge {
-                      Layout.alignment: Qt.AlignHCenter
-                      text: pubmoteInputConnected ? "Pubmote connected" : "Pubmote not connected"
-                      kind: pubmoteInputConnected ? "ok" : "neutral"
-                    }
 
                     Rectangle {
                       id: joystickPad
@@ -5034,11 +5094,12 @@ Item {
                     }
 
                     Text {
+                      Layout.fillWidth: true
+                      horizontalAlignment: Text.AlignHCenter
                       text: "Y: " + pubmoteInputJsy.toFixed(3) + "    X: " + pubmoteInputJsx.toFixed(3)
                       color: theme.textPrimary
-                      font.pixelSize: 13.5
+                      font.pixelSize: 13
                       font.bold: true
-                      Layout.alignment: Qt.AlignHCenter
                     }
 
                     RowLayout {
@@ -5061,7 +5122,7 @@ Item {
                           Text {
                             anchors.centerIn: parent
                             text: modelData.lbl
-                            font.pixelSize: 13.5
+                            font.pixelSize: 13
                             font.bold: true
                             color: modelData.on ? "#ffffff" : theme.textSecondary
                           }
@@ -5242,7 +5303,7 @@ Item {
                             text: formatBleAddress(model.a, model.b) + " · " + model.rssi + " dBm"
                             color: theme.textSecondary
                             font.pixelSize: 12
-                            wrapMode: Text.WrapAnywhere
+                            wrapMode: Text.WordWrap
                           }
                         }
 
@@ -5271,7 +5332,7 @@ Item {
                     Layout.fillWidth: true
                     visible: expressBleClientMissing
                     variant: "primary"
-                    text: expressBleRole === 1 ? "Set Role to Client && Server" : "Set Role to Client"
+                    text: expressBleRole === 1 ? "Set Role to Client & Server" : "Set Role to Client"
                     onClicked: {
                       sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(express-ble-enable-client)")
                       expressBleRebootPending = true
@@ -5309,14 +5370,10 @@ Item {
                   id: ssbmsTelemetryCard
                   visible: ssbmsTelemetryConnected
                   title: "SSBMS Telemetry"
-                  headerRight: [
-                    FaBadge {
-                      text: ssbmsTelemetryAvailable
-                        ? ssbmsTelemetryAge.toFixed(1) + "s ago" + (ssbmsTelemetryAge >= 3 ? " (stale)" : "")
-                        : "Waiting…"
-                      kind: ssbmsTelemetryAvailable && ssbmsTelemetryAge < 3 ? "ok" : "warn"
-                    }
-                  ]
+                  badgeText: ssbmsTelemetryAvailable
+                    ? ssbmsTelemetryAge.toFixed(1) + "s ago" + (ssbmsTelemetryAge >= 3 ? " (stale)" : "")
+                    : "Waiting…"
+                  badgeKind: ssbmsTelemetryAvailable && ssbmsTelemetryAge < 3 ? "ok" : "warn"
 
                   Text {
                     visible: !ssbmsTelemetryAvailable
@@ -5600,6 +5657,7 @@ Item {
 
                     FaSpinBox {
                       id: gnssUartNum
+                      Layout.preferredWidth: 1
                       label: "UART port"
                       from: 0; to: 2; step: 1; value: 1
                       onUserChanged: function(v) { markDirty("gnss_uart_num", v) }
@@ -5607,6 +5665,7 @@ Item {
 
                     FaSpinBox {
                       id: gnssRateMs
+                      Layout.preferredWidth: 1
                       visible: gnssType.currentIndex === 0
                       label: "Nav interval"
                       from: 100; to: 5000; step: 100; value: 500; suffix: " ms"
@@ -5614,7 +5673,7 @@ Item {
                     }
 
                     ColumnLayout {
-                      Layout.fillWidth: true; spacing: 5
+                      Layout.fillWidth: true; Layout.preferredWidth: 1; spacing: 5
                       visible: gnssType.currentIndex === 1
                       Text { text: "Baud rate"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
                       FaComboBox {
@@ -5640,14 +5699,19 @@ Item {
 
                 FaCard {
                   id: gnssPreviewSection
-                  title: "GNSS Preview"
-                  subtitle: "Live satellite fix and local track"
-                  headerRight: [
+
+                  RowLayout {
+                    Layout.fillWidth: true; spacing: 10
+                    ColumnLayout {
+                      Layout.fillWidth: true; spacing: 2
+                      Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "GNSS Preview"; color: theme.textPrimary; font.pixelSize: 16; font.bold: true }
+                      Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Live satellite fix and local track"; color: theme.textSecondary; font.pixelSize: 12 }
+                    }
                     FaSwitch {
                       id: gnssPreviewEnabled
                       checked: false
                     }
-                  ]
+                  }
 
                   ColumnLayout {
                     Layout.fillWidth: true
@@ -5677,7 +5741,9 @@ Item {
                         property color labelColor: theme.textMuted
                         property color lineColor: theme.link
                         property color dotColor: theme.accentBright
+                        property var trackRef: container.gnssTrack
                         onGridColorChanged: requestPaint()
+                        onTrackRefChanged: requestPaint()
                         onPaint: {
                           var ctx = getContext("2d")
                           ctx.clearRect(0, 0, width, height)
@@ -5794,13 +5860,13 @@ Item {
         ScrollView {
           id: settingsScroll
           clip: true
-          contentWidth: availableWidth
+          contentWidth: width
           ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
           ScrollBar.vertical.policy: ScrollBar.AsNeeded
           background: Rectangle { color: theme.pageBg }
 
           Item {
-            width: settingsScroll.availableWidth
+            width: settingsScroll.width
             implicitHeight: scrollContent3.implicitHeight + 28
 
             ColumnLayout {
@@ -5912,7 +5978,7 @@ Item {
                       leftPadding: floatPkgSoc.indicator.width + floatPkgSoc.spacing
                       text: floatPkgSoc.text
                       color: theme.textPrimary
-                      font.pixelSize: 13.5
+                      font.pixelSize: 13
                       wrapMode: Text.WordWrap
                       verticalAlignment: Text.AlignVCenter
                     }
@@ -5938,7 +6004,7 @@ Item {
                       leftPadding: voltageCurveSoc.indicator.width + voltageCurveSoc.spacing
                       text: voltageCurveSoc.text
                       color: theme.textPrimary
-                      font.pixelSize: 13.5
+                      font.pixelSize: 13
                       wrapMode: Text.WordWrap
                       verticalAlignment: Text.AlignVCenter
                     }
@@ -5984,12 +6050,8 @@ Item {
               FaCard {
                 title: "Diagnostics"
                 subtitle: "Logs appear in Dev Tools > Lisp > Console. RAM only - resets on reboot."
-                headerRight: [
-                  FaBadge {
-                    text: debugMask === 0 ? "Logging off" : "Mask " + debugMask
-                    kind: debugMask === 0 ? "neutral" : "ok"
-                  }
-                ]
+                badgeText: debugMask === 0 ? "Logging off" : "Mask " + debugMask
+                badgeKind: debugMask === 0 ? "neutral" : "ok"
 
                 GridLayout {
                   Layout.fillWidth: true; columns: 2; columnSpacing: 8; rowSpacing: 4
@@ -6242,7 +6304,7 @@ Item {
         anchors.centerIn: parent
         text: saveToastText
         color: theme.ok
-        font.pixelSize: 13.5
+        font.pixelSize: 13
         font.bold: true
       }
     }
