@@ -79,7 +79,7 @@ def generate(out, vesc_tool_code=None):
              f"pub const STORED_LEN: usize = {STORED_LEN};",
              "/// Where the LED modes are",
              f"pub const LED_MODES: [usize; 3] = {[f[2] for f in fields if f[0] in MODE_FIELDS]};",
-             f"pub const LED_MODE_COUNT: u8 = {len(LED_MODES)};",
+             f"pub const CUSTOM_COLORS: u8 = {LED_MODES.index('Custom Colors')};",
              f"pub const RAINBOW: u8 = {LED_MODES.index('Rainbow')};",
              f"pub const NAME_LEN: usize = {name_len};",
              f"pub const XML_LEN: usize = {len(xml)};",

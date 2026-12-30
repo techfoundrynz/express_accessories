@@ -17,7 +17,7 @@ B, I, F, E = "bool", "int", "float", "enum"
 LED_MODES = [
     "White/Red", "Battery", "Cyan/Magenta", "Blue/Green", "Yellow/Green",
     "Rainbow", "Strobe", "Rave", "Rave Directional", "Knight Rider",
-    "Felony",
+    "Felony", "Custom Colors",
 ]
 COLOR_THEMES = [
     "Standard", "Rainbow", "Fire", "Ocean", "Neon", "Sunset", "Party", "Ice",
@@ -312,6 +312,13 @@ PARAMS = [
     ("led_color_theme", "Color Theme", (E, COLOR_THEMES), 0,
      "Colors of the rainbow patterns: Rainbow, Rave, the footpad strip and"
      " the button. Standard keeps the colors of each pattern."),
+    ("led_color_front", "Front Color", (I, 0, 0xFFFFFF, ""), 0xFFFFFF,
+     "Custom Colors: the strip that faces the direction of travel, as"
+     " red * 65536 + green * 256 + blue. Always at full strength."),
+    ("led_color_rear", "Rear Color", (I, 0, 0xFFFFFF, ""), 0xFF0000,
+     "Custom Colors: the other strip."),
+    ("led_effect_color", "Effect Color", (I, 0, 0xFFFFFF, ""), 0xFF0000,
+     "Color of Knight Rider."),
 ]
 
 GROUPS = [
@@ -323,6 +330,7 @@ GROUPS = [
         ("LEDs", ["led_on", "led_highbeam_on", "led_mode", "led_mode_idle",
                      "led_mode_startup", "led_mode_status", "led_mode_button",
                      "led_mode_footpad", "led_effect_speed", "led_color_theme",
+                     "led_color_front", "led_color_rear", "led_effect_color",
                      "::sep::Behavior", "led_mall_grab_enabled",
                      "led_brake_light_enabled", "led_brake_light_min_amps",
                      "idle_timeout", "idle_timeout_shutoff",

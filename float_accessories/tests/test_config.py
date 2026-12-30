@@ -187,9 +187,14 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(read(newer, self.newer), [settings + new + "0000003203"])
 
     def test_trans_pride_is_now_the_rainbow(self):
-        stored = self.stored(self.wire(led_mode=11, led_mode_idle=10, led_mode_startup=11))
-        self.assertEqual(self.run_script("esp32s3", [f"stored {stored}", "reload", "read"])[1:],
-                         [self.wire(led_mode=5, led_mode_idle=10, led_mode_startup=5)])
+        modes = {"led_mode": 11, "led_mode_idle": 10, "led_mode_startup": 11}
+        now = self.wire(**modes)
+        old = self.stored(now)[:(gen.STORED_LEN + 2) * 2]  # As 4.4 stores it
+        read = lambda stored: self.run_script("esp32s3", [f"stored {stored}", "reload", "read"])[1][:gen.STORED_LEN * 2]
+        rainbow = self.wire(led_mode=5, led_mode_idle=10, led_mode_startup=5)
+        self.assertEqual(read(old), rainbow[:gen.STORED_LEN * 2])
+        # In this version it is Custom Colors
+        self.assertEqual(read(self.stored(now)), now[:gen.STORED_LEN * 2])
 
     def test_the_stored_part_never_changes(self):
         """Fails when a setting of 4.3 and 4.4 is moved, renamed or has another kind."""

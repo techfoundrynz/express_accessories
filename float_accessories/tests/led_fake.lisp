@@ -37,14 +37,18 @@
 (def light-defaults '((led-front-highbeam-pin . -1) (led-rear-highbeam-pin . -1)
     (led-max-brightness . 1.0) (led-dim-on-highbeam-ratio . 1.0)
     (led-front-highbeam-max . 1.0) (led-rear-highbeam-max . 1.0)
-    (led-brake-light-min-amps . -4.0) (idle-timeout . 300) (idle-timeout-shutoff . 600) (led-effect-speed . 100)))
+    (led-brake-light-min-amps . -4.0) (idle-timeout . 300) (idle-timeout-shutoff . 600) (led-effect-speed . 100)
+    (led-color-front . 0xFFFFFF) (led-color-rear . 0xFF0000) (led-effect-color . 0xFF0000)))
 ; Give the native library these settings. segs: status, front, rear, footpad, button.
 (defun lights-setup (segs settings) {
     (setq led-segs segs)
-    (ext-fa-led-setup (append segs (map (fn (key)
-        (or (assoc settings key) (assoc light-defaults key) 0)) led-setting-keys)))
+    (setq light-settings settings)
+    (ext-fa-led-setup (append (cons -1 (map light-setting led-effect-keys)) segs (map light-setting led-setting-keys)))
 })
+(def light-settings nil)
+(defun light-setting (key) (or (assoc light-settings key) (assoc light-defaults key) 0))
 (defun lights-tick () {
     (ext-test-time test-now)
+    (led-try-tick)
     (led-tick)
 })

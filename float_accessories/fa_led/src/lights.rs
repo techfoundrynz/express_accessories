@@ -83,12 +83,14 @@ enum Show {
     YellowBar,
     RedBar,
     BlueBar,
+    CustomFront,
+    CustomRear,
 }
 use Show::*;
 
 // The LED library keeps strips that share a cycle time in step, so each pattern has a
 // time of its own. At 60 fps a cycle needs at least 100 ms to look right.
-static LOOKS: [Look; 23] = [
+static LOOKS: [Look; 25] = [
     look(FX_OFF, 0, 0, 32, 0),
     solid(WHITE),
     solid(0xFF0000),
@@ -112,10 +114,12 @@ static LOOKS: [Look; 23] = [
     look(FX_GAUGE, 0, 0xFFFF00, 0, 0),
     look(FX_GAUGE, 0, 0xFF0000, 0, 0),
     look(FX_GAUGE, 0, 0x0000FF, 0, 0),
+    solid(WHITE),
+    solid(0xFF0000),
 ];
 
 /// By LED mode: the strip facing the direction of travel, and the one behind
-static PATTERNS: [[Show; 2]; 11] = [
+static PATTERNS: [[Show; 2]; 12] = [
     [White, Red],
     [White, Red], // the battery mode without battery data
     [Cyan, Magenta],
@@ -127,6 +131,7 @@ static PATTERNS: [[Show; 2]; 11] = [
     [White, Rave],
     [Larson, Larson],
     [Felony, Felony],
+    [CustomFront, CustomRear],
 ];
 
 /// How long the startup pattern can show, in seconds since boot
@@ -151,13 +156,21 @@ const HIGHBEAM_PWM: i32 = 1;
 const HIGHBEAM_EMBEDDED: i32 = 2;
 
 /// Numbers of settings, as below
-pub const INTS: usize = 29;
+pub const INTS: usize = 33;
 pub const FLOATS: usize = 7;
 
-/// From Lisp, in the order of led-setting-keys in ../../lib/led.lisp: first the whole numbers,
+/// From Lisp, in the order of led-configure in ../../lib/led.lisp: first the whole numbers,
 /// then the floats.
 #[repr(C)]
 pub struct Settings {
+    /// Shown instead of the other modes, but not while riding. -1 for none.
+    pub try_mode: i32,
+    /// Percent
+    pub effect_speed: i32,
+    pub color_theme: i32,
+    pub color_front: i32,
+    pub color_rear: i32,
+    pub effect_color: i32,
     /// Segment of each strip, -1 when it has none
     pub segment: [i32; STRIPS],
     /// Status, front, rear and footpad
@@ -176,9 +189,6 @@ pub struct Settings {
     pub show_charging: i32,
     pub idle_timeout: i32,
     pub idle_shutoff: i32,
-    /// Percent
-    pub effect_speed: i32,
-    pub color_theme: i32,
     pub highbeam_min: [f32; 2],
     pub highbeam_max: [f32; 2],
     pub brake_amps: f32,
@@ -246,6 +256,21 @@ impl Inputs {
 fn byte(v: f32) -> u8 {
     // The conversion limits it to what fits
     (v * 255.0) as u8
+}
+
+/// A chosen color at full strength, as brightness has settings of its own. Black would
+/// leave the board without lights, so it is white.
+fn chosen(color: i32) -> u32 {
+    let channel = |shift: u32| color as u32 >> shift & 0xFF;
+    let most = channel(16).max(channel(8)).max(channel(0));
+    if most == 0 {
+        return WHITE;
+    }
+    let full = |shift: u32| channel(shift) * 255 / most << shift;
+    match full(16) | full(8) | full(0) {
+        0xFFFFFF => WHITE,
+        color => color,
+    }
 }
 
 /// Smaller than f32::min, which also handles NaN
@@ -324,9 +349,11 @@ impl Lights {
         self.track_direction(input);
         let mut changes = self.track_mall_grab(s, input);
 
-        let show_charging = input.charger_just_plugged
-            || (s.show_charging == 1 && input.charging && !input.running());
-        if input.running() || self.mall_grab || show_charging {
+        let trying = s.try_mode >= 0 && !input.running();
+        let show_charging = !trying
+            && (input.charger_just_plugged
+                || (s.show_charging == 1 && input.charging && !input.running()));
+        if input.running() || self.mall_grab || show_charging || trying {
             self.idle = 0.0;
         } else {
             self.direction = 1;
@@ -346,6 +373,10 @@ impl Lights {
         let startup = input.connecting() && uptime < STARTUP;
         if startup {
             mode = s.mode_startup;
+        }
+        if trying {
+            mode = s.try_mode;
+            brightness = input.riding_brightness;
         }
         let brightness = min(brightness, s.max_brightness);
         let status_brightness = byte(min(input.status_brightness, s.max_brightness));
@@ -393,7 +424,7 @@ impl Lights {
         let mut value = [battery; STRIPS];
         let mut show = [Off; STRIPS];
         (show[STATUS], value[STATUS]) = self.status_bar(s, input, gauge, battery);
-        if input.led_on {
+        if input.led_on || trying {
             let lights_off = input.fresh
                 && input.state != STATE_DISABLED
                 && input.state != STATE_FLYWHEEL
@@ -401,7 +432,7 @@ impl Lights {
                 && self.idle > s.idle_shutoff as f32;
             let [head, mut tail] = if show_charging {
                 [ChargingGauge; 2]
-            } else if input.connecting() && !startup {
+            } else if input.connecting() && !startup && !trying {
                 [Breathe; 2]
             } else if input.is(STATE_DISABLED) {
                 [Red; 2]
@@ -441,6 +472,12 @@ impl Lights {
                 if let Some(&palette @ 1..) = THEMES.get(s.color_theme as usize) {
                     want.palette = palette;
                 }
+            }
+            match show[strip] {
+                CustomFront => want.color = chosen(s.color_front),
+                CustomRear => want.color = chosen(s.color_rear),
+                Larson => want.color = chosen(s.effect_color),
+                _ => {}
             }
             if want.color == WHITE {
                 want.color = s.white(strip);

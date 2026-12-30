@@ -14,6 +14,12 @@
 ; PWM channels started for highbeams
 (def hb-pwm-channels nil)
 
+; (mode speed theme front-color rear-color effect-color) shown by led-try, the next one,
+; and since when
+(def led-tried nil)
+(def led-try-next nil)
+(def led-try-start 0)
+
 ; Set by led-loop
 (def led-loop-delay-sec 0.02)
 (def led-next-run-time 0)
