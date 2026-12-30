@@ -1,12 +1,14 @@
 """Drive the real config library through a fake firmware (config_harness.c), as built for
 each chip."""
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 from pathlib import Path
 import shutil
 import struct
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import config_data
 
@@ -36,22 +38,33 @@ class ConfigTests(unittest.TestCase):
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.dir = Path(cls.tmp.name)
         cls.fields = gen.generate(cls.dir)
+        cls.words = len(cls.stored(cls.wire(cls))) // 8
         with ThreadPoolExecutor() as pool:
             list(pool.map(cls.build, PINS))
+        # A later version with two more settings
+        more = [("new_speed", "", (gen.I, 25, 200, ""), 100, ""), ("new_theme", "", (gen.E, []), 1, "")]
+        params = [*gen.iter_params(), *more]
+        cls.newer = cls.dir / "newer"
+        cls.newer.mkdir()
+        with mock.patch.object(gen, "iter_params", lambda: params):
+            gen.generate(cls.newer)
+        cls.build("newer", "esp32s3", cls.newer)
 
     @classmethod
-    def build(cls, target):
+    def build(cls, name, target=None, config=None):
+        target, config = target or name, config or cls.dir
         crate = ROOT / "native"
-        out = crate / "target/tests" / target
-        subprocess.run(["env", f"ESP_TARGET={target}", f"FA_CONFIG={cls.dir}", "cargo", "build", "--quiet",
+        out = crate / "target/tests" / name
+        subprocess.run(["env", f"ESP_TARGET={target}", f"FA_CONFIG={config}", "cargo", "build", "--quiet",
                         "--locked", "--target-dir", str(out)], cwd=crate, check=True)
         subprocess.run(["gcc", "-g", "-O1", "-Wall", "-Wextra", "-fsanitize=address,undefined", f"-I{RUST}",
                         f"-I{ROOT.parent / 'c_libs'}", str(ROOT / "tests/config_harness.c"),
-                        str(out / "debug/librust_lib.a"), "-lpthread", "-ldl", "-lm", "-o", str(cls.dir / target)],
+                        str(out / "debug/librust_lib.a"), "-lpthread", "-ldl", "-lm", "-o", str(config / target)],
                        check=True)
 
-    def run_script(self, target, lines):
-        result = subprocess.run([str(self.dir / target), str(self.dir / "config.bin")],
+    def run_script(self, target, lines, config=None):
+        config = config or self.dir
+        result = subprocess.run([str(config / target), str(config / "config.bin")],
                                 input="\n".join(lines) + "\n", text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
         lines = result.stdout.splitlines()
@@ -139,9 +152,9 @@ class ConfigTests(unittest.TestCase):
                 steps = [
                     ("xml", ["786d6c"]),
                     ("ext-facfg-changed", ["-> nil"]),
-                    (f"write {good}", ["  store 76 words", "write 1"]),
+                    (f"write {good}", [f"  store {self.words} words", "write 1"]),
                     ("read", [good]),
-                    ("stored", [good + "0000"]),
+                    ("stored", [self.stored(good)]),
                     ("ext-facfg-changed", ["-> t"]),
                     ("ext-facfg-changed", ["-> nil"]),
                     # Rejected as a whole
@@ -154,6 +167,30 @@ class ConfigTests(unittest.TestCase):
                 ]
                 self.check(target, steps)
 
+    def test_other_versions_keep_the_settings(self):
+        def read(stored, config=None):
+            return self.run_script("esp32s3", [f"stored {stored}", "reload", "read"], config)[1:]
+        wire = self.wire(can_id=7, led_mode=9)
+        settings = wire[:gen.STORED_LEN * 2]
+        new = (self.dir / "config.bin").read_bytes()[gen.STORED_LEN:len(wire) // 2].hex()  # The defaults
+        old = f"{gen.STORED_SIGNATURE:08x}" + settings[8:] + "0000"
+        # From 4.4, alone or with something else behind it
+        for stored in old, old + "12345678" * 9:
+            self.assertEqual(read(stored), [settings + new])
+            self.assertEqual(read(stored, self.newer), [settings + new + "0000006401"])
+        # What any version stores starts with just what 4.4 would store
+        now = self.run_script("esp32s3", [f"write {settings + new}", "stored"])[-1]
+        newer = self.run_script("esp32s3", [f"write {settings + new}0000003203", "stored"], self.newer)[-1]
+        self.assertEqual([now[:len(old)], newer[:len(old)]], [old, old])
+        self.assertEqual(read(now, self.newer), [settings + new + "0000006401"])
+        self.assertEqual(read(newer), [settings + new])
+        self.assertEqual(read(newer, self.newer), [settings + new + "0000003203"])
+
+    def test_the_stored_part_never_changes(self):
+        """Fails when a setting of 4.3 and 4.4 is moved, renamed or has another kind."""
+        layout = [f"{name} {kind}" for name, kind, offset, _ in self.fields if offset < gen.STORED_LEN]
+        self.assertEqual(hashlib.sha256("\n".join(layout).encode()).hexdigest()[:16], "e103b6d282d76d5a")
+
     def test_storage(self):
         for target, pins in PINS.items():
             with self.subTest(target):
@@ -165,19 +202,25 @@ class ConfigTests(unittest.TestCase):
                     ("reload", [DEFAULTS]),
                     ("read", [defaults]),
                     ("fail", []),
-                    ("ext-facfg-store", ["  store 76 words fails", "  print: facfg: eeprom write failed", "-> nil"]),
+                    ("ext-facfg-store", [f"  store {self.words} words fails", "  print: facfg: eeprom write failed", "-> nil"]),
                     ("ext-facfg-set can-id 5", ["-> t"]),
-                    ("ext-facfg-restore", ["  store 76 words", "-> t"]),
-                    ("stored", [defaults + "0000"]),
+                    ("ext-facfg-restore", [f"  store {self.words} words", "-> t"]),
+                    ("stored", [self.stored(defaults)]),
                     ("ext-facfg-changed", ["-> t"]),
                     # Invalid pins from before stay visible and stored, but are not used
-                    (f"stored {bad}0000", []),
+                    (f"stored {self.stored(bad)}", []),
                     ("reload", [INVALID]),
                     ("read", [bad]),
                     ("ext-facfg-get led-front-pin", ["-> i32 -1"]),
                     ("ext-facfg-get can-id", ["-> i32 7"]),
                     ("ext-facfg-store", [INVALID, "-> nil"]),
                 ])
+
+    @staticmethod
+    def stored(wire):
+        old, new = bytes.fromhex(wire)[4:gen.STORED_LEN], bytes.fromhex(wire)[gen.STORED_LEN:]
+        return (gen.STORED_SIGNATURE.to_bytes(4, "big") + old + b"\0\0" + struct.pack("<I", 0xFA450000 | len(new))
+                + new + bytes(-len(new) % 4)).hex()
 
     def check(self, target, steps):
         expected = [DEFAULTS] + [line for _command, lines in steps for line in lines]
