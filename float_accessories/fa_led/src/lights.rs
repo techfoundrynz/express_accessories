@@ -316,6 +316,8 @@ pub struct Highbeam {
 /// one for the rear highbeam, then these.
 pub const LED_TOGGLED: u32 = 1 << 7;
 pub const HIGHBEAM_TOGGLED: u32 = 1 << 8;
+/// One bit per strip from here: blend to its new look
+const BLEND: u32 = 1 << 9;
 
 /// What Lisp reads after a tick
 #[repr(C)]
@@ -531,6 +533,14 @@ impl Lights {
                 want.value = value[strip];
             }
             if want.segment >= 0 && (self.resend || self.output.looks[strip] != want) {
+                // Another color of the same pattern fades by itself, and a warning shows at once
+                let old = self.output.looks[strip];
+                if (strip == FRONT || strip == REAR)
+                    && PATTERNS.contains(&show[strip])
+                    && (old.effect, old.palette) != (want.effect, want.palette)
+                {
+                    changes |= BLEND << strip;
+                }
                 self.output.looks[strip] = want;
                 changes |= 1 << strip;
             }

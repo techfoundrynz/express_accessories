@@ -47,6 +47,11 @@ pub struct Segment {
     /// Fixed cycle time in ms, the alternative to `spd` when not 0
     pub cycle_ms: u16,
 
+    /// Time left to blend from what the strip shows to what it should
+    pub blend_ms: u16,
+    /// How much of the last frame to keep in this one, of 256
+    keep: u16,
+
     /// LEDs at fixed positions (e.g. embedded highbeams) showing their own colour
     /// while the effect flows around them. They extend the footprint.
     pub ov_count: u8,
@@ -171,11 +176,16 @@ impl Segment {
         let units = rate * elapsed + self.phase_rem as u32;
         self.phase = self.phase.wrapping_add(units / per);
         self.phase_rem = (units % per) as u16;
+        // Kept in every frame, this adds up to a linear blend that ends on time
+        let left = self.blend_ms as u32;
+        self.keep = if left > elapsed { ((left - elapsed) * 256 / left) as u16 } else { 0 };
+        self.blend_ms = left.saturating_sub(elapsed) as u16;
     }
 
-    /// Render into the segment's place in the chain buffer, black when off.
+    /// Render into the segment's place in the chain buffer, black when off. `last` is
+    /// the frame before.
     #[inline(never)]
-    fn draw(&self, chain: &mut [u8], master: u8) {
+    fn draw(&self, chain: &mut [u8], last: &[u8], master: u8) {
         // Channel shifts for each wire format
         static SHIFTS: [[u8; 4]; 5] = [
             [8, 16, 0, 24], // GRB
@@ -186,13 +196,15 @@ impl Segment {
         ];
         let colors = if self.colors() == 4 { 4 } else { 3 };
         let Some(shifts) = SHIFTS.get(self.kind as usize) else { return };
-        let Some(tx) = chain.get_mut(self.offset as usize * colors..) else { return };
+        let at = self.offset as usize * colors;
+        let (Some(tx), Some(last)) = (chain.get_mut(at..), last.get(at..)) else { return };
         let bri = self.bri_cur as u32 * master as u32 / 255;
         let total = self.len as u32 + self.ov_count as u32;
         let mut next = 0;
 
         // Overlays take their fixed positions, the effect fills the rest in order
-        for (i, px) in (0..total).zip(tx.chunks_exact_mut(colors)) {
+        for ((i, px), last) in (0..total).zip(tx.chunks_exact_mut(colors)).zip(last.chunks_exact(colors)) {
+            let mut keep = 0;
             let mut overlays = self.ov_idx.iter().take(self.ov_count as usize);
             let c = if !self.on {
                 0
@@ -201,6 +213,7 @@ impl Segment {
             } else if next < self.len as u32 {
                 let at = if self.reverse { self.len as u32 - 1 - next } else { next };
                 next += 1;
+                keep = self.keep as i32;
                 let c = scale(self.pixel(at), bri);
                 if self.auto_white && colors == 4 && c >> 24 == 0 {
                     let w = (c >> 16 & 0xFF).min(c >> 8 & 0xFF).min(c & 0xFF);
@@ -211,8 +224,9 @@ impl Segment {
             } else {
                 0
             };
-            for (byte, shift) in px.iter_mut().zip(shifts) {
-                *byte = (c >> shift) as u8;
+            for ((byte, last), shift) in px.iter_mut().zip(last).zip(shifts) {
+                let new = (c >> shift & 0xFF) as i32;
+                *byte = (new + (*last as i32 - new) * keep / 256) as u8;
             }
         }
     }
@@ -276,7 +290,11 @@ impl State {
     /// Draw segment `i` if it belongs to `chain`.
     pub fn draw(&mut self, i: usize, chain: usize, master: u8) -> bool {
         match (self.segments.get(i), self.chains.get_mut(chain)) {
-            (Some(s), Some(c)) if s.chain as usize == chain => s.draw(c.current(), master),
+            (Some(s), Some(c)) if s.chain as usize == chain => {
+                let [a, b] = &mut c.tx;
+                let (current, last) = if c.cur { (b, a) } else { (a, b) };
+                s.draw(current, last, master)
+            }
             _ => return false,
         }
         true

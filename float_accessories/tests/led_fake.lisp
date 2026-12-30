@@ -11,6 +11,7 @@
 (defun test-led-init (n) (log-call (list 'init n)))
 (defun test-led-fps (n) (log-call (list 'fps n)))
 (defun test-led-seg-color-fade (s r) (log-call (list 'fade s r)))
+(defun test-led-seg-blend (s ms) (log-call (list 'blend s ms)))
 (defun test-led-seg-reverse (s r) (log-call (list 'rev s r)))
 (defun test-led-seg-look (s fx pal col spd bri cyc) {
     (log-call (list 'look s fx pal col spd bri cyc))

@@ -129,6 +129,7 @@ enum Field {
     Cycle,
     Value,
     ColorFade,
+    Blend,
     Color,
     On,
     Reverse,
@@ -378,6 +379,7 @@ fn set(c: &mut Call) -> Done {
             Field::Cycle => s.cycle_ms = (int as u32).min(0xFFFF) as u16,
             Field::Value => s.fx_val = int as u8,
             Field::ColorFade => s.color_fade = (int as u32).min(32) as u8,
+            Field::Blend => s.blend_ms = (int as u32).min(0xFFFF) as u16,
             Field::Color => s.color = value.u32(),
             Field::On => s.on = int != 0,
             Field::Reverse => s.reverse = int != 0,
@@ -515,6 +517,8 @@ extensions! {
         // How fast the colour follows a change, like ext-esp_led-fade; 0 (the
         // default) is instant. Per segment, as a colour can be an alarm.
         c"ext-esp_led-seg-color-fade" => |a| set_one(a, Field::ColorFade),
+        // Blend from what the segment shows to what it shows next, over this many ms
+        c"ext-esp_led-seg-blend" => |a| set_one(a, Field::Blend),
         c"ext-esp_led-seg-col" => |a| set_one(a, Field::Color),
         c"ext-esp_led-col" => |a| set_all(a, Field::Color),
         c"ext-esp_led-seg-on" => |a| set_one(a, Field::On),

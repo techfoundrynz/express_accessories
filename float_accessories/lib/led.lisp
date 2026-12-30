@@ -282,8 +282,9 @@
 ; ---- Tick ---------------------------------------------------------------
 
 ; Pass on what fa_led changed. Bits 0-4 are the strips in order, 5-6 the front and rear
-; highbeams, 7-8 the light and highbeam switches, toggled by a press in mall grab. The
-; offsets are those of Output in ../fa_led/src/lights.rs.
+; highbeams, 7-8 the light and highbeam switches, toggled by a press in mall grab, and
+; 9-13 the strips that blend from their old pattern to the new one. The offsets are
+; those of Output in ../fa_led/src/lights.rs.
 (defun led-apply (changes) {
     (if (!= (bitwise-and changes 0x180) 0) {
         ; To the config, not just the variable: apply-config reloads both on every
@@ -305,6 +306,7 @@
         (if (!= (bitwise-and changes (shl 1 strip)) 0) {
             (var o (* strip 12))
             (var seg (bufget-u8 led-output (+ o 11)))
+            (if (!= (bitwise-and changes (shl 0x200 strip)) 0) (ext-esp_led-seg-blend seg 400))
             ; One call, not five: seg-look sets the whole appearance under a single
             ; lock acquisition in the lib.
             (ext-esp_led-seg-look seg (bufget-u8 led-output (+ o 4)) (bufget-u8 led-output (+ o 5))

@@ -115,6 +115,22 @@ def arguments():
     return out
 
 
+def blend():
+    """Changes of effect that blend, next to segments that do not."""
+    r = random.Random("blend")
+    out = []
+    for _ in range(6):
+        setup, count = strips(r)
+        out += setup + [f"{P}init {count}", f"{P}fps 60"]
+        for _ in range(8):
+            for s in range(count):
+                out += [f"{P}seg-blend {s} {r.choice([0, 1, 50, 400, 400, 1000, 70000, -1])}"] * r.randrange(2)
+                out += [look(r, s, r.randrange(18)), f"{P}seg-on {s} {r.choice([0, 1, 1, 1])}"]
+            out += frames(r, 30)
+        out.append(f"{P}deinit")
+    return out + [f"{P}seg-blend 0", f"{P}seg-blend 8 100", f"{P}seg-blend 0 x"]
+
+
 def setup_errors():
     out = [f"{P}init 1"]
     d = lambda *a: f"{P}seg-def " + " ".join(map(str, a))
@@ -139,4 +155,4 @@ def allocations():
 
 SCENARIOS = {f"effect {fx}": lambda fx=fx: effect(fx) for fx in range(20)}
 SCENARIOS |= {f"mixed {n}": lambda n=n: mixed(n) for n in range(12)}
-SCENARIOS |= {"arguments": arguments, "setup errors": setup_errors, "allocations": allocations}
+SCENARIOS |= {"blend": blend, "arguments": arguments, "setup errors": setup_errors, "allocations": allocations}
