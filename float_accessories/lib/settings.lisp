@@ -65,7 +65,7 @@
         (dbg DBG-CFG "cfg stop led")
         (var start-time (systime))
         (setq led-exit-flag t)
-        (loopwhile (and led-exit-flag (< (- (systime) start-time) 2000000))
+        (loopwhile (and led-exit-flag (< (secs-since start-time) 2.0))
             (yield 10000))
         (if led-exit-flag {
             (dbg-warn "led loop stuck")
@@ -90,7 +90,7 @@
         (dbg DBG-CFG "cfg stop hum")
         (var start-time (systime))
         (setq humidity-exit-flag t)
-        (loopwhile (and humidity-exit-flag (< (- (systime) start-time) 2000000))
+        (loopwhile (and humidity-exit-flag (< (secs-since start-time) 2.0))
             (yield 10000))
         (if humidity-exit-flag {
             (dbg-warn "hum loop stuck")
@@ -108,7 +108,9 @@
         (dbg DBG-CFG "cfg stop gnss")
         (var start-time (systime))
         (setq gnss-exit-flag t)
-        (loopwhile (and gnss-exit-flag (< (- (systime) start-time) 2000000))
+        ; ublox-init blocks the loop for more than 11 s when no module answers, and
+        ; a second one must not start next to it.
+        (loopwhile (and gnss-exit-flag (< (secs-since start-time) 20.0))
             (yield 10000))
         (if gnss-exit-flag {
             (dbg-warn "gnss loop stuck")
@@ -126,7 +128,7 @@
         (dbg DBG-CFG "cfg stop rem")
         (var start-time (systime))
         (setq pubmote-exit-flag t)
-        (loopwhile (and pubmote-exit-flag (< (- (systime) start-time) 2000000))
+        (loopwhile (and pubmote-exit-flag (< (secs-since start-time) 2.0))
             (yield 10000))
         (if pubmote-exit-flag {
             (dbg-warn "rem loop stuck")
