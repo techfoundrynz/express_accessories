@@ -69,17 +69,16 @@
 (near battery-percent-remaining 0.75)
 (near distance-abs 1234.0)
 (near odometer 12345)
-; The stick goes to the ESC as one COMM_SET_CHUCK_DATA packet in 3 frames.
+; The stick goes to the ESC as COMM_SET_CHUCK_DATA in one frame.
 (integration-control 0.523 0.0 1 0 1)
-(expect test-frames '((1346 0 35 128 194 1 0 0 0) (1346 7 0 0 0 0 1 1) (1858 2 2 0 13 105 245)))
+(expect test-frames '((2114 2 2 35 128 194 1 0)))
 ; Both ends and the middle, and nothing wraps around.
 (loopforeach c '((-1.0 0) (0.0 128) (0.5 192) (1.0 255) (-1.1 0) (1.1 255))
     (expect (refloat-stick-byte (ix c 0)) (ix c 1)))
 ; Each value has its own place.
 (setq test-frames nil)
 (integration-control -1.0 1.0 0 1 0)
-(expect (ix test-frames 0) '(1346 0 35 255 0 0 1 0 0))
-(expect (ix test-frames 1) '(1346 7 0 0 0 0 1 0))
+(expect test-frames '((2114 2 2 35 255 0 0 1)))
 ; Without an ESC there is nobody to send it to.
 (setq test-frames nil)
 (setq can-id -1)
