@@ -74,7 +74,7 @@
 (expect test-frames '((2114 2 2 35 128 194 1 0)))
 ; Both ends and the middle, and nothing wraps around.
 (loopforeach c '((-1.0 0) (0.0 128) (0.5 192) (1.0 255) (-1.1 0) (1.1 255))
-    (expect (refloat-stick-byte (ix c 0)) (ix c 1)))
+    (expect (can-stick-byte (ix c 0)) (ix c 1)))
 ; Each value has its own place.
 (setq test-frames nil)
 (integration-control -1.0 1.0 0 1 0)
