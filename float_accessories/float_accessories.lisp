@@ -61,10 +61,10 @@
 (import "lib/led-vars.lisp" 'led-vars)
 (import "lib/led.lisp" 'led)
 ; pubmote
-(import "pubmote/pubmote-consts.lisp" 'pubmote-consts)
-(import "pubmote/pubmote-vars.lisp" 'pubmote-vars)
-(import "pubmote/pubmote-utils.lisp" 'pubmote-utils)
-(import "pubmote/pubmote.lisp" 'pubmote)
+(import "../lib_pubmote/pubmote-consts.lisp" 'pubmote-consts)
+(import "../lib_pubmote/pubmote-vars.lisp" 'pubmote-vars)
+(import "../lib_pubmote/pubmote-utils.lisp" 'pubmote-utils)
+(import "../lib_pubmote/pubmote.lisp" 'pubmote)
 ; app
 (import "lib/commands.lisp" 'commands)
 (import "lib/sim.lisp" 'sim)

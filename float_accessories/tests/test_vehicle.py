@@ -21,7 +21,7 @@ class VehicleTests(unittest.TestCase):
                  ROOT.parent / "lib_esp_led_strip_rs/esp_led_defs.lisp",
                  ROOT / "lib/led-vars.lisp", ROOT / "lib/led.lisp",
                  ROOT / "tests/led_fake.lisp",
-                 ROOT / "pubmote/pubmote-consts.lisp", ROOT / "lib/commands.lisp"]
+                 ROOT.parent / "lib_pubmote/pubmote-consts.lisp", ROOT / "lib/commands.lisp"]
         if adapter:
             files.append(ROOT / "lib/adapters/refloat.lisp")
         program = "\n".join(p.read_text() for p in files)

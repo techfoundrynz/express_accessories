@@ -9,6 +9,7 @@ This code used to live in [techfoundrynz/vesc_pkg](https://github.com/techfoundr
 | [`float_accessories`](float_accessories/README.md) | Float Accessories: lights, BMS, Pubmote and GNSS |
 | [`lib_esp_led_strip_rs`](lib_esp_led_strip_rs/README.md) | LED strip library in Rust, used by Float Accessories |
 | [`lib_esp_led_strip`](lib_esp_led_strip/README.md) | LED strip library in C, also in [vesc_pkg](https://github.com/vedderb/vesc_pkg) |
+| [`lib_pubmote`](lib_pubmote/README.md) | Receiver for the Pubmote remote, used by Float Accessories |
 | `c_libs` | Native library build files, from [vesc_pkg](https://github.com/vedderb/vesc_pkg) plus Rust support |
 
 The `legacy-c` branch has the last version with its native libraries in C. It is frozen.
@@ -39,4 +40,4 @@ make test
 
 ## Release
 
-Change the `version` file in a package's folder and push to `main`. When CI passes, it publishes a prerelease of that package. Once it's tested, untick "Set as a pre-release" on GitHub.
+Change the `version` file in a package's folder and push to `main`. When CI passes, it publishes a prerelease of that package. Folders without a `version` file are not packages: other packages import their files. Once it's tested, untick "Set as a pre-release" on GitHub.

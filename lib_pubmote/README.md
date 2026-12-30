@@ -1,0 +1,143 @@
+# Pubmote
+
+Receiver for the [Pubmote](https://github.com/techfoundrynz/pubremote) remote on a VESC Express: pairing, stick input and telemetry, over ESP-NOW or Bluetooth. Written in LispBM. [Float Accessories](../float_accessories/README.md) uses it.
+
+This folder is not a package. Copy it next to your package, or add this repository as a submodule.
+
+## Import
+
+VESC Tool ignores imports inside imported files, so all lines must be in your main `.lisp` file. Keep this order and adjust the paths:
+
+```clj
+(import "../lib_pubmote/pubmote-consts.lisp" 'pubmote-consts)
+(import "../lib_pubmote/pubmote-vars.lisp" 'pubmote-vars)
+(import "../lib_pubmote/pubmote-utils.lisp" 'pubmote-utils)
+(import "../lib_pubmote/pubmote.lisp" 'pubmote)
+
+(read-eval-program pubmote-consts)
+(read-eval-program pubmote-vars)
+(read-eval-program pubmote-utils)
+(read-eval-program pubmote)
+```
+
+Every name starts with `pubmote-` or `PUBMOTE_`.
+
+## Example
+
+A complete receiver. It keeps its settings in the EEPROM and prints the stick position.
+
+```clj
+; Settings in RAM, as the secret code is read for every packet
+(def cfg (list
+    (cons 'pubmote-enabled 1)
+    (cons 'pubmote-loop-delay 30)
+    (cons 'pubmote-secret-code (or (eeprom-read-i 0) -1))
+    (cons 'pubmote-remote-mac-a (or (eeprom-read-i 1) -1))
+    (cons 'pubmote-remote-mac-b (or (eeprom-read-i 2) 0))))
+
+(defun cfg-get (key) (assoc cfg key))
+(defun cfg-set (key value) (setassoc cfg key value))
+(defun cfg-save () {
+    (eeprom-store-i 0 (cfg-get 'pubmote-secret-code))
+    (eeprom-store-i 1 (cfg-get 'pubmote-remote-mac-a))
+    (eeprom-store-i 2 (cfg-get 'pubmote-remote-mac-b))
+})
+
+(defun on-control (jsy jsx bt-c bt-z is-rev)
+    (print (list "stick" jsy jsx "button" bt-c)))
+
+; fault pitch roll state footpad V erpm m/s A duty phase battery m degC degC odometer SoC
+(defun telemetry ()
+    (list 0 0.0 0.0 1 0 50.4 0 0.0 0.0 0.0 0.0 0.0 0.0 25.0 25.0 0 0.8))
+
+(pubmote-setup (list
+    (cons 'vehicle-type PUBMOTE_VEHICLE_ONEWHEEL)
+    (cons 'on-control on-control)
+    (cons 'get-telemetry telemetry)
+    (cons 'get-config cfg-get)
+    (cons 'set-config cfg-set)
+    (cons 'save-config cfg-save)
+    (cons 'log (fn (level text) (if (< level PUBMOTE_LOG_DEBUG) (print text))))
+    (cons 'log-active (fn () nil))))
+
+(defun event-handler ()
+    (loopwhile t
+        (recv
+            ((event-esp-now-rx (? src) (? des) (? data) (? rssi)) (pubmote-rx src des data rssi))
+            ((event-data-rx . (? data))
+                (if (= (bufget-u8 data 0) PUBMOTE_MAGIC) (pubmote-ble-rx data)))
+            (_ nil))))
+
+(event-register-handler (spawn event-handler))
+(event-enable 'event-esp-now-rx)
+(event-enable 'event-data-rx)
+(spawn pubmote-loop)
+```
+
+To pair, start pairing on the remote and run `(pubmote-pair code)` with the code it shows. When both show the same code, run `(pubmote-pair -1)` to accept.
+
+## Setup
+
+`(pubmote-setup options)` takes a list of `(key . value)` pairs. Call it before `pubmote-loop`. All keys are optional, but without `get-config` the loop does not start.
+
+| Key | Value |
+| --- | --- |
+| `vehicle-type` | `PUBMOTE_VEHICLE_*`, shown by the remote |
+| `on-control` | `(fn (jsy jsx bt-c bt-z is-rev))`, called for every stick packet. The stick is -1.0 to 1.0. Keep it short. |
+| `get-telemetry` | `(fn ())`, returns the list below |
+| `get-config` | `(fn (key))`, returns a setting. Also called for every packet, so it must be fast. |
+| `set-config` | `(fn (key value))`, changes a setting |
+| `save-config` | `(fn ())`, stores the settings after pairing |
+| `on-pairing-state` | `(fn (state))`, state is `PUBMOTE_PAIR_*` |
+| `send-msg` | `(fn (text))`, message for the user. Printed if not set. |
+| `log` | `(fn (level text))`, level is `PUBMOTE_LOG_*`. Silent if not set. |
+| `log-active` | `(fn ())`, `nil` skips building debug messages |
+| `wifi-channel-lock` | `'off` if you manage Wi-Fi yourself. Otherwise the library leaves the access point while a remote is connected, as ESP-NOW needs a fixed channel. |
+
+Settings:
+
+| Key | Value |
+| --- | --- |
+| `pubmote-enabled` | 1 or 0 |
+| `pubmote-loop-delay` | Telemetry rate in Hz |
+| `pubmote-secret-code` | Pairing code, set by the library |
+| `pubmote-remote-mac-a`, `pubmote-remote-mac-b` | Address of the remote, set by the library. `mac-a` is -1 when not paired, and 0 when paired over Bluetooth. |
+
+Store the last three as 32 bit integers.
+
+Telemetry, in this order:
+
+| # | Value |
+| --- | --- |
+| 0 | Fault code |
+| 1, 2 | Pitch and roll in degrees |
+| 3 | State, as in Refloat |
+| 4 | Footpad: 0 off, 1 left, 2 right, 3 both |
+| 5 | Input voltage |
+| 6 | ERPM |
+| 7 | Speed in m/s |
+| 8 | Motor current in A |
+| 9 | Duty cycle, -1.0 to 1.0 |
+| 10, 11 | Motor and battery current as a part of their limits, -1.0 to 1.0, negative when braking |
+| 12 | Distance in m |
+| 13, 14 | Controller and motor temperature in °C |
+| 15 | Odometer in m |
+| 16 | Battery level, 0.0 to 1.0 |
+
+## Functions
+
+| Function | Use |
+| --- | --- |
+| `(pubmote-loop)` | Sends telemetry and handles pairing. Run it in its own thread. To stop it, set `pubmote-exit-flag` to `t`. It is `nil` again once the loop has stopped. |
+| `(pubmote-rx src des data rssi)` | Pass it every `event-esp-now-rx` |
+| `(pubmote-ble-rx data)` | Pass it app data that starts with `PUBMOTE_MAGIC` |
+| `(pubmote-pair code)` | 0 or more: start pairing with this code. -1: accept. -2: reject, stop or unpair. Pairing stops by itself after 60 s. |
+| `(pubmote-connected)` | 1 if a packet arrived in the last second, else 0 |
+
+`pubmote-version` has the version of the remote once `pubmote-version-received` is `t`. `pubmote-loop-ticks` counts the rounds of the loop. You may reset it.
+
+## Good to know
+
+- Handle an error in your event handler with `trap`, or it stops and the stick with it.
+- ESP-NOW needs Wi-Fi turned on, as station or access point. Without it only Bluetooth works.
+- `pubmote-vars.lisp` creates its mutex and the throttle list before `@const-start` on purpose. They are changed in place and cannot be in flash.

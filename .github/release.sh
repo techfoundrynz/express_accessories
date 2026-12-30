@@ -23,6 +23,6 @@ release() {
 	gh release create "$tag" $files --prerelease --target "$(git rev-parse HEAD)" --title "$name $version" --notes-file notes.md
 }
 
-release float_accessories float_accessories "$1/float_accessories*.vescpkg" lib_esp_led_strip_rs c_libs
+release float_accessories float_accessories "$1/float_accessories*.vescpkg" lib_esp_led_strip_rs lib_pubmote c_libs
 release esp_led_strip lib_esp_led_strip "$1/esp_led_strip-*.vescpkg" c_libs
 release esp_led_strip_rs lib_esp_led_strip_rs "$1/esp_led_strip_rs-*.vescpkg" c_libs
