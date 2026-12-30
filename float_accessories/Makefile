@@ -54,7 +54,9 @@ fa_led_libs:
 # declare isCompatible and refuse non-Express hardware. --testPkgDesc runs that
 # function at build time against a fake device, so a broken check is caught here
 # instead of on a user's bench.
-README-gen.md: README.md version
+# The settings format is the config signature. The page compares it to tell whether
+# another version keeps the settings.
+README-gen.md: README.md version conf/config.bin
 	cp $< $@
 	echo "" >> $@
 	echo "### Build Info" >> $@
@@ -62,6 +64,7 @@ README-gen.md: README.md version
 	echo "- Version: ${VERSION}" >> $@
 	echo "- Build Date: `date --rfc-3339=seconds`" >> $@
 	echo "- Git Commit: #`git rev-parse --short HEAD`" >> $@
+	echo "- Settings format: `od -An -tx1 -N4 conf/config.bin | tr -d ' '`" >> $@
 
 # The About box is generated from README-gen.md, so it cannot drift from the
 # package store description. gen_ui.py does the substitution (not sed, which
