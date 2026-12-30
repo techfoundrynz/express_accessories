@@ -46,6 +46,9 @@ EXTRACTED_FUNCS = (
     "updateFrontLEDSettings",
     "updateRearLEDSettings",
     "writeConfigToParams",
+    "performSaveConfig",
+    "configSaveConfirmed",
+    "configSaveTimedOut",
     "unpackUint32ToBytes",
 )
 
@@ -142,6 +145,13 @@ def build_node_harness():
         "let fakeNow = 10000;",
         "Date.now = () => fakeNow;",
         "let loadingConfig = false, loadedParams = {}, dirtyParams = {}, dirtyCount = 0, readConfig = false;",
+        "let savingParams = null, pinConfigError = '', faConfigIndex = 1, ssbmsBleSelected = false;",
+        "let configsSent = 0, toasts = 0, dialogs = 0;",
+        "const mCommands = { customConfigSet() { configsSent++; } };",
+        "const VescIf = { emitMessageDialog() { dialogs++; } };",
+        "const saveTimeoutTimer = { running: false, restart() { this.running = true; }, stop() { this.running = false; } };",
+        "function requireCustomConf() { return true; }",
+        "function showSaveToast() { toasts++; }",
         "let savedLedEnabled = false, hasUnsavedLedHardwareChanges = false;",
         "let statusTimeout = false;",
         "let ledTryState = 0, ledTryActive = false, ledTrySecondsLeft = 0, ledTryLastSentMs = 0, ledTryPending = false;",
@@ -541,6 +551,34 @@ assert.equal(ledTryDisabledReason, 'Save first to try');
         self.assertIn("if (ledTryActive) stopLedTry(false)", QML)
         self.assertIn("Component.onDestruction", QML)
         self.assertIn("if (ledTryActive) stopLedTry(true)", QML)
+
+    def test_save_counts_only_when_the_board_confirms_it(self):
+        self.run_node(build_node_harness() + f"const base = {json.dumps(sample_config('default'))};\n" + """
+store = Object.assign({}, base, { led_effect_speed: 100, led_color_theme: 0 });
+applyConfigFromParams();
+ledEffectSpeedSlider.value = 50; markDirty('led_effect_speed', 50);
+ledColorTheme.currentIndex = 2; markDirty('led_color_theme', 2);
+
+// No answer: nothing is lost and nothing counts as saved
+performSaveConfig();
+assert.deepEqual([configsSent, toasts, dirtyCount, saveTimeoutTimer.running], [1, 0, 2, true]);
+configSaveTimedOut();
+assert.deepEqual([toasts, dialogs, dirtyCount, savingParams], [0, 1, 2, null]);
+configSaveConfirmed(); // too late, or for another save
+assert.deepEqual([toasts, dirtyCount], [0, 2]);
+
+// Confirmed; set back to the old value meanwhile, which is a new change
+performSaveConfig();
+assert.equal(store.led_effect_speed, 50);
+ledEffectSpeedSlider.value = 100; markDirty('led_effect_speed', 100);
+configSaveConfirmed();
+assert.deepEqual([toasts, dirtyCount, saveTimeoutTimer.running], [1, 1, false]);
+assert.deepEqual([loadedParams.led_effect_speed, loadedParams.led_color_theme], [50, 2]);
+performSaveConfig();
+configSaveConfirmed();
+assert.deepEqual([store.led_effect_speed, dirtyCount], [100, 0]);
+""")
+        self.assertIn("function onCustomConfigAckReceived(confId) { configSaveConfirmed() }", QML)
 
     def test_save_requires_tos_acceptance_before_writing(self):
         self.assertIn("pendingSaveAfterTos = true", QML)

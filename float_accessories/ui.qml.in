@@ -1229,6 +1229,7 @@ Item {
     property var loadedParams: ({})
     property var dirtyParams: ({})
     property int dirtyCount: 0
+    property var savingParams: null   // changes sent to the board, until it confirms them
     property bool savedLedEnabled: false
     property bool hasUnsavedLedHardwareChanges: false
     property string saveToastText: ""
@@ -1265,7 +1266,7 @@ Item {
     function markDirty(key, val) {
         if (loadingConfig) return
         var d = dirtyParams
-        if (loadedParams.hasOwnProperty(key) && valuesEqual(loadedParams[key], val)) {
+        if (!savingParams && loadedParams.hasOwnProperty(key) && valuesEqual(loadedParams[key], val)) {
             delete d[key]
         } else {
             d[key] = val
@@ -6858,8 +6859,8 @@ Item {
                         id: saveConfigBtn
                         Layout.fillWidth: true
                         variant: dirtyCount > 0 && !statusTimeout ? "primary" : "default"
-                        text: statusTimeout ? "Not Connected" : (dirtyCount > 0 ? "Save Config" : "Saved")
-                        enabled: readConfig && !statusTimeout
+                        text: statusTimeout ? "Not Connected" : savingParams ? "Saving..." : (dirtyCount > 0 ? "Save Config" : "Saved")
+                        enabled: readConfig && !statusTimeout && !savingParams
                         onClicked: {
                             if (owBmsEnabled && !acceptTOS) {
                                 pendingSaveAfterTos = true
@@ -6985,15 +6986,44 @@ Item {
             return
         }
         writeConfigToParams()
+        savingParams = Object.assign({}, dirtyParams)
+        saveTimeoutTimer.restart()
         mCommands.customConfigSet(faConfigIndex, mCustomConf)
-        // Commit dirty map into loadedParams snapshot
-        var lp = loadedParams
-        for (var k in dirtyParams) lp[k] = dirtyParams[k]
+    }
+
+    Timer {
+        id: saveTimeoutTimer
+        interval: 5000
+        onTriggered: configSaveTimedOut()
+    }
+
+    Connections {
+        target: mCommands
+        function onCustomConfigAckReceived(confId) { configSaveConfirmed() }
+    }
+
+    function configSaveTimedOut() {
+        savingParams = null
+        VescIf.emitMessageDialog("Config Not Confirmed",
+            "The board did not confirm the save. Your changes are still on this page. Check the connection and save again.",
+            false, false)
+    }
+
+    function configSaveConfirmed() {
+        if (!savingParams) return
+        saveTimeoutTimer.stop()
+        var sent = savingParams, lp = loadedParams, d = dirtyParams
+        savingParams = null
+        for (var k in sent) {
+            lp[k] = sent[k]
+            // Changed again while saving: still unsaved
+            if (d.hasOwnProperty(k) && valuesEqual(d[k], sent[k])) delete d[k]
+        }
         loadedParams = lp
-        dirtyParams = ({})
-        dirtyCount = 0
+        dirtyParams = d
+        dirtyCount = Object.keys(d).length
         savedLedEnabled = !!lp["led_enabled"]
-        hasUnsavedLedHardwareChanges = false
+        hasUnsavedLedHardwareChanges = computeUnsavedLedHardware(d)
         showSaveToast("Config saved to board")
 
         if (ssbmsBleSelected && (expressBleClientMissing || expressBleRole === -1)) {
