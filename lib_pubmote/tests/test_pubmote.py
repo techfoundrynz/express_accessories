@@ -2,13 +2,19 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent / "tests"))
+from readme_example import run_example
 
 
 class PubmoteLoopTests(unittest.TestCase):
+    def test_example(self):
+        run_example(self, "lib_pubmote")
+
     @unittest.skipUnless(os.environ.get("LBM_TEST_RUNNER"), "Set LBM_TEST_RUNNER")
     def test_version_exchange_retries_after_lost_first_version(self):
         files = ["pubmote-consts.lisp", "pubmote-vars.lisp",
