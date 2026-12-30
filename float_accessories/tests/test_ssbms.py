@@ -27,17 +27,19 @@ class NativeBmsTests(unittest.TestCase):
             result = subprocess.run([str(binary)], text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-CORE_FILES=["lib/utils.lisp", "lib/bms-vars.lisp", "lib/bms.lisp", "lib/bms-backend.lisp", "lib/adapters/ssbms.lisp"]
+CORE_FILES=["lib/utils.lisp", "lib/bms-vars.lisp", "lib/bms.lisp", "lib/bms-backend.lisp",
+    "../lib_ble_client/ble-client.lisp", "../lib_ssbms/ssbms.lisp", "../lib_ssbms/ssbms-uart.lisp", "../lib_ssbms/ssbms-ble.lisp",
+    "lib/adapters/ssbms.lisp"]
 
 class SsbmsTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("LBM_TEST_RUNNER"), "Set LBM_TEST_RUNNER")
     def test_uart_polling_mapping_staleness_and_stop(self):
-        self.run_lisp(CORE_FILES+["lib/adapters/ssbms-uart.lisp"], "tests/ssbms.lisp")
+        self.run_lisp(CORE_FILES, "tests/ssbms.lisp")
 
     # ble-client-* and conf-get are not host builtins; the test defines fakes.
     @unittest.skipUnless(os.environ.get("LBM_TEST_RUNNER"), "Set LBM_TEST_RUNNER")
     def test_ble_link_reassembly_loss_and_cleanup(self):
-        self.run_lisp(CORE_FILES+["../lib_ble_client/ble-client.lisp", "lib/adapters/ssbms-ble.lisp"], "tests/ssbms_ble.lisp")
+        self.run_lisp(CORE_FILES, "tests/ssbms_ble.lisp")
 
     def run_lisp(self, files, test):
         curves=(ROOT / "lib/vehicle.lisp").read_text()

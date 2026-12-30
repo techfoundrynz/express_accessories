@@ -43,9 +43,10 @@
 (import "lib/bms-backend.lisp" 'bms-backend)
 (import "lib/adapters/ow-bms-vars.lisp" 'ow-bms-vars)
 (import "lib/adapters/ow-bms.lisp" 'ow-bms)
-(import "lib/adapters/ssbms.lisp" 'ssbms)
-(import "lib/adapters/ssbms-uart.lisp" 'ssbms-uart)
-(import "lib/adapters/ssbms-ble.lisp" 'ssbms-ble)
+(import "../lib_ssbms/ssbms.lisp" 'ssbms)
+(import "../lib_ssbms/ssbms-uart.lisp" 'ssbms-uart)
+(import "../lib_ssbms/ssbms-ble.lisp" 'ssbms-ble)
+(import "lib/adapters/ssbms.lisp" 'ssbms-adapter)
 ; vehicle
 (import "lib/vehicle.lisp" 'vehicle)
 (import "lib/lighting-control.lisp" 'lighting-control)

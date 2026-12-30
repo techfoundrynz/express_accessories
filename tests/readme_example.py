@@ -29,6 +29,8 @@ def run_example(test, library, checks="example.lisp", blocks=None):
     # Built in, and a quoted name only calls a function of the firmware
     program = program.replace("(event-register-handler ", "(test-register-handler ")
     program = program.replace("'log-config-field", "log-config-field")
+    # The runner has the native ones of Float Accessories
+    program = program.replace("ext-ssbms-", "test-ssbms-")
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "example.lisp"
         path.write_text(program)
