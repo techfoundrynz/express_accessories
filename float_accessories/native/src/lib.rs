@@ -12,7 +12,10 @@ mod bms;
 mod config;
 mod protocol;
 
-use config::{pin_from, valid_pin, Data, Field, Slot, Symbols, Wire, CONFIG_LEN, STORED_LEN, STORED_SIGNATURE, XML_LEN};
+use config::{
+    pin_from, valid_pin, Data, Field, Slot, Symbols, Wire, CONFIG_LEN, LED_MODES, LED_MODE_COUNT, RAINBOW,
+    STORED_LEN, STORED_SIGNATURE, XML_LEN,
+};
 use core::ffi::{c_int, c_void};
 use vesc_express::{extensions, library_state, vesc, Error, LibInfo, Mutex, Value, Zeroed};
 
@@ -89,6 +92,12 @@ fn start(state: &Mutex<Config>, data: &'static Data) {
             let len = (stored.mark as usize & 0xFFFF).min(NEW_LEN);
             if read(&mut stored.new, OLD_WORDS + 1, len) {
                 wire[STORED_LEN..][..len].copy_from_slice(&stored.new[..len]);
+            }
+        }
+        // Up to 4.4 there was Trans Pride, a slow rainbow
+        for offset in LED_MODES {
+            if let Some(mode @ LED_MODE_COUNT..) = wire.get_mut(offset) {
+                *mode = RAINBOW;
             }
         }
     } else {

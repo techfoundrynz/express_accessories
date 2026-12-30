@@ -17,6 +17,13 @@ const WHITE: u32 = 0xFFFFFFFF;
 const PAL_RGBW: u8 = 1;
 const PAL_NEON: u8 = 4;
 
+/// By color theme setting, for the rainbows. 0 keeps the pattern's own. Only palettes
+/// without dark or flashing parts, as they can be the front and rear light.
+static THEMES: [u8; 11] = [0, PAL_RGBW, 2, 3, PAL_NEON, 9, 13, 14, 16, 17, 18];
+
+/// The effect speed setting does not make a cycle shorter than this
+const FASTEST_CYCLE: u32 = 334;
+
 /// The appearance of a strip
 #[repr(C, align(4))]
 #[derive(Clone, Copy)]
@@ -60,7 +67,6 @@ enum Show {
     Cyan,
     Magenta,
     Rainbow,
-    SlowRainbow,
     Rave,
     Strobe,
     Larson,
@@ -82,7 +88,7 @@ use Show::*;
 
 // The LED library keeps strips that share a cycle time in step, so each pattern has a
 // time of its own. At 60 fps a cycle needs at least 100 ms to look right.
-static LOOKS: [Look; 24] = [
+static LOOKS: [Look; 23] = [
     look(FX_OFF, 0, 0, 32, 0),
     solid(WHITE),
     solid(0xFF0000),
@@ -92,7 +98,6 @@ static LOOKS: [Look; 24] = [
     solid(0x00FFFF),
     solid(0xFF00FF),
     look(FX_RAINBOW, PAL_RGBW, 0, 0, 4224),
-    look(FX_RAINBOW, PAL_RGBW, 0, 0, 16896),
     look(FX_RAINBOW, PAL_NEON, 0, 0, 614),
     look(FX_STROBE, 0, WHITE, 0, 211),
     look(FX_LARSON, 0, 0xFF0000, 0, 1000),
@@ -110,7 +115,7 @@ static LOOKS: [Look; 24] = [
 ];
 
 /// By LED mode: the strip facing the direction of travel, and the one behind
-static PATTERNS: [[Show; 2]; 12] = [
+static PATTERNS: [[Show; 2]; 11] = [
     [White, Red],
     [White, Red], // the battery mode without battery data
     [Cyan, Magenta],
@@ -122,7 +127,6 @@ static PATTERNS: [[Show; 2]; 12] = [
     [White, Rave],
     [Larson, Larson],
     [Felony, Felony],
-    [SlowRainbow, SlowRainbow],
 ];
 
 /// How long the startup pattern can show, in seconds since boot
@@ -147,7 +151,7 @@ const HIGHBEAM_PWM: i32 = 1;
 const HIGHBEAM_EMBEDDED: i32 = 2;
 
 /// Numbers of settings, as below
-pub const INTS: usize = 27;
+pub const INTS: usize = 29;
 pub const FLOATS: usize = 7;
 
 /// From Lisp, in the order of led-setting-keys in ../../lib/led.lisp: first the whole numbers,
@@ -172,6 +176,9 @@ pub struct Settings {
     pub show_charging: i32,
     pub idle_timeout: i32,
     pub idle_shutoff: i32,
+    /// Percent
+    pub effect_speed: i32,
+    pub color_theme: i32,
     pub highbeam_min: [f32; 2],
     pub highbeam_max: [f32; 2],
     pub brake_amps: f32,
@@ -424,6 +431,17 @@ impl Lights {
         for strip in 0..STRIPS {
             let mut want = LOOKS[show[strip] as usize];
             want.segment = s.segment[strip] as i8;
+            // The patterns that can be chosen, so no warnings
+            if (Rainbow as usize..=Felony as usize).contains(&(show[strip] as usize)) {
+                let normal = want.cycle as u32;
+                let cycle = normal * 100 / s.effect_speed.clamp(25, 200) as u32;
+                want.cycle = cycle.max(normal.min(FASTEST_CYCLE)).min(0xFFFF) as u16;
+            }
+            if matches!(show[strip], Rainbow | Rave) {
+                if let Some(&palette @ 1..) = THEMES.get(s.color_theme as usize) {
+                    want.palette = palette;
+                }
+            }
             if want.color == WHITE {
                 want.color = s.white(strip);
             }

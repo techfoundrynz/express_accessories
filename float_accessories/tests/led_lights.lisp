@@ -58,8 +58,7 @@
     (5 4 0u32 0u32 0 614 0)
     nil
     (10 0 0x00FF0000u32 0x00FF0000u32 0 1000 0)
-    (11 0 0u32 0u32 0 792 0)
-    (5 1 0u32 0u32 0 16896 0)))
+    (11 0 0u32 0u32 0 792 0)))
 (defun check-mode (mode head tail) {
     (setup-with (list (cons 'led-mode mode)))
     (if (= mode 8) {
@@ -67,7 +66,7 @@
         (expect (assoc looks head) '(2 0 0x00FFFFFFu32 32 204 0))
         (expect (assoc looks tail) '(5 4 0u32 0 204 614))
     } {
-        (var e (ix expected (if (and (>= mode 0) (< mode 12)) mode 0)))
+        (var e (ix expected (if (and (>= mode 0) (< mode 11)) mode 0)))
         (expect (assoc looks head) (list (ix e 0) (ix e 1) (ix e 2) (ix e 4) 204 (ix e 5)))
         (expect (assoc looks tail) (list (ix e 0) (ix e 1) (ix e 3) (ix e 4) 204 (ix e 5)))
         (expect (value head) (ix e 6))
@@ -265,6 +264,28 @@
 (setq state 1) (after 0.05)
 (setq switch-state 0) (after 0.05)
 (expect (length saved) 2)
+
+; ---- Effect speed and color theme: palette and cycle of the front
+(defun effect-look (mode speed colors) {
+    (setup-with (list (cons 'led-mode mode) (cons 'led-effect-speed speed) (cons 'led-color-theme colors)))
+    (list (ix (assoc looks 1) 1) (ix (assoc looks 1) 5))
+})
+(setq state 1) (setq switch-state 3) (setq led-on 1) (setq pitch-angle 0.0) (setq tot-current 0.0) (setq fresh t)
+(expect (effect-look 5 50 3) '(3 8448))
+(expect (effect-look 5 200 10) '(18 2112))
+; Not above three cycles a second, and flashing not faster than normal
+(expect (effect-look 7 200 0) '(4 334))
+(expect (effect-look 6 200 3) '(0 211))
+(expect (effect-look 6 50 0) '(0 422))
+(expect (effect-look 9 200 3) '(0 500))
+; Out of range
+(expect (effect-look 5 0 11) '(1 16896))
+(expect (effect-look 5 9999 -1) '(1 2112))
+; The brake light keeps its speed and color
+(setq tot-current -10.0)
+(setup-with '((led-mode . 5) (led-effect-speed . 50) (led-color-theme . 3) (led-brake-light-enabled . 1)))
+(expect (assoc looks 2) '(9 0 0x00FF0000u32 0 204 176))
+(setq tot-current 0.0)
 
 ; ---- Errors
 (expect (ix (trap (ext-fa-led-setup '(1 2 3))) 0) 'exit-error)

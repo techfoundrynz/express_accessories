@@ -23,7 +23,7 @@
     led-front-highbeam-pin led-rear-highbeam-pin
     led-mode led-mode-idle led-mode-startup led-mode-status led-mode-button
     led-mall-grab-enabled led-brake-light-enabled led-show-battery-charging
-    idle-timeout idle-timeout-shutoff
+    idle-timeout idle-timeout-shutoff led-effect-speed led-color-theme
     led-front-highbeam-min led-rear-highbeam-min
     led-front-highbeam-max led-rear-highbeam-max
     led-brake-light-min-amps led-max-brightness led-dim-on-highbeam-ratio

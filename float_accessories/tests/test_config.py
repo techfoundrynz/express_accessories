@@ -186,6 +186,11 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(read(newer), [settings + new])
         self.assertEqual(read(newer, self.newer), [settings + new + "0000003203"])
 
+    def test_trans_pride_is_now_the_rainbow(self):
+        stored = self.stored(self.wire(led_mode=11, led_mode_idle=10, led_mode_startup=11))
+        self.assertEqual(self.run_script("esp32s3", [f"stored {stored}", "reload", "read"])[1:],
+                         [self.wire(led_mode=5, led_mode_idle=10, led_mode_startup=5)])
+
     def test_the_stored_part_never_changes(self):
         """Fails when a setting of 4.3 and 4.4 is moved, renamed or has another kind."""
         layout = [f"{name} {kind}" for name, kind, offset, _ in self.fields if offset < gen.STORED_LEN]

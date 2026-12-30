@@ -809,6 +809,8 @@ Item {
             ledModeStartup.currentIndex = mCustomConf.getParamEnum("led_mode_startup")
             ledModeButton.currentIndex = mCustomConf.getParamEnum("led_mode_button")
             ledModeFootpad.currentIndex = mCustomConf.getParamEnum("led_mode_footpad")
+            ledEffectSpeedLoader.item.value = mCustomConf.getParamInt("led_effect_speed")
+            ledColorTheme.currentIndex = mCustomConf.getParamEnum("led_color_theme")
             ledMallGrabEnabled.checked = mCustomConf.getParamBool("led_mall_grab_enabled")
             ledBrakeLightEnabled.checked = mCustomConf.getParamBool("led_brake_light_enabled")
             ledBrakeLightMinAmps.value = mCustomConf.getParamDouble("led_brake_light_min_amps")
@@ -3466,8 +3468,7 @@ Item {
                                             {text: "Rave", value: 7},
                                             {text: "Mullet", value: 8},
                                             {text: "Knight Rider", value: 9},
-                                            {text: "Felony", value: 10},
-                                            {text: "Trans Pride", value: 11}
+                                            {text: "Felony", value: 10}
                                         ]
                                         textRole: "text"
                                         valueRole: "value"
@@ -3593,6 +3594,48 @@ Item {
                                             value = model[currentIndex].value
                                         }
                                         property int value: 0
+                                    }
+                                }
+
+                                // Only when a chosen pattern uses them
+                                ColumnLayout {
+                                    visible: effectShown([5, 6, 7, 8, 9, 10])
+                                    spacing: cardStyle.labelSpacing
+                                    Layout.fillWidth: true
+                                    Text {
+                                        color: fieldLabelStyle.color
+                                        font.pixelSize: fieldLabelStyle.pixelSize
+                                        font.bold: fieldLabelStyle.bold
+                                        text: "Effect Speed"
+                                    }
+                                    Loader {
+                                        id: ledEffectSpeedLoader
+                                        sourceComponent: customValueSlider
+                                        onLoaded: {
+                                            item.from = 25
+                                            item.to = 200
+                                            item.stepSize = 5
+                                            item.value = 100
+                                            item.formatValue = function(val) { return val.toFixed(0) + "%" }
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    visible: effectShown([5, 7, 8])
+                                    spacing: cardStyle.labelSpacing
+                                    Layout.fillWidth: true
+                                    Text {
+                                        color: fieldLabelStyle.color
+                                        font.pixelSize: fieldLabelStyle.pixelSize
+                                        font.bold: fieldLabelStyle.bold
+                                        text: "Color Theme"
+                                    }
+                                    ComboBox {
+                                        id: ledColorTheme
+                                        Layout.fillWidth: true
+                                        model: ["Standard", "Rainbow", "Fire", "Ocean", "Neon", "Sunset", "Party", "Ice",
+                                            "Christmas", "Pastel", "Sakura"]
                                     }
                                 }
 
@@ -6392,11 +6435,20 @@ Item {
         sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(recv-control " + makeControlArgStr() + " )")
     }
 
+    // Whether one of these LED modes is chosen. The footpad and button show the rainbow.
+    function effectShown(modes) {
+        return modes.indexOf(ledMode.currentIndex) >= 0 || modes.indexOf(ledModeIdle.currentIndex) >= 0
+            || modes.indexOf(ledModeStartup.currentIndex) >= 0 || ledFootpadStripType.currentIndex > 0
+            || (ledButtonStripType.currentIndex > 0 && ledModeButton.currentIndex === 0)
+    }
+
     // Push every control into the custom config. The transfer is VESC
     // Tool's job from here: customConfigSet writes it, fa_cfg persists it
     // to eeprom and flags it changed, and the lisp config-watch-loop picks
     // that up and applies it.
     function writeConfigToParams() {
+        mCustomConf.updateParamInt("led_effect_speed", Math.round(ledEffectSpeedLoader.item.value))
+        mCustomConf.updateParamEnum("led_color_theme", ledColorTheme.currentIndex)
         mCustomConf.updateParamBool("led_enabled", ledEnabled.checked)
         mCustomConf.updateParamBool("bms_enabled", bmsEnabled.checked)
         mCustomConf.updateParamEnum("bms_backend", bmsBackend.currentIndex)

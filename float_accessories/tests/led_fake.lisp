@@ -37,7 +37,7 @@
 (def light-defaults '((led-front-highbeam-pin . -1) (led-rear-highbeam-pin . -1)
     (led-max-brightness . 1.0) (led-dim-on-highbeam-ratio . 1.0)
     (led-front-highbeam-max . 1.0) (led-rear-highbeam-max . 1.0)
-    (led-brake-light-min-amps . -4.0) (idle-timeout . 300) (idle-timeout-shutoff . 600)))
+    (led-brake-light-min-amps . -4.0) (idle-timeout . 300) (idle-timeout-shutoff . 600) (led-effect-speed . 100)))
 ; Give the native library these settings. segs: status, front, rear, footpad, button.
 (defun lights-setup (segs settings) {
     (setq led-segs segs)
