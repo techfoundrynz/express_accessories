@@ -26,7 +26,9 @@ class LibraryTests(unittest.TestCase):
         firmware, checks = (ROOT / library / "tests/example.lisp").read_text().split("; ---- The example runs here ----\n")
         program = firmware + example(library) + "\n" + checks
         program = program.replace("@const-start", "").replace("@const-end", "")
-        program = program.replace("(event-register-handler ", "(test-register-handler ")  # built in
+        # Built in, and a quoted name only calls a function of the firmware
+        program = program.replace("(event-register-handler ", "(test-register-handler ")
+        program = program.replace("'log-config-field", "log-config-field")
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "example.lisp"
             path.write_text(program)
@@ -36,6 +38,9 @@ class LibraryTests(unittest.TestCase):
 
     def test_pubmote(self):
         self.run_example("lib_pubmote")
+
+    def test_sdlog(self):
+        self.run_example("lib_sdlog")
 
 
 if __name__ == "__main__":

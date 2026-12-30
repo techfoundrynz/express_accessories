@@ -10,6 +10,7 @@ This code used to live in [techfoundrynz/vesc_pkg](https://github.com/techfoundr
 | [`lib_esp_led_strip_rs`](lib_esp_led_strip_rs/README.md) | LED strip library in Rust, used by Float Accessories |
 | [`lib_esp_led_strip`](lib_esp_led_strip/README.md) | LED strip library in C, also in [vesc_pkg](https://github.com/vedderb/vesc_pkg) |
 | [`lib_pubmote`](lib_pubmote/README.md) | Receiver for the Pubmote remote, used by Float Accessories |
+| [`lib_sdlog`](lib_sdlog/README.md) | Logs values to the SD card, used by Float Accessories |
 | `c_libs` | Native library build files, from [vesc_pkg](https://github.com/vedderb/vesc_pkg) plus Rust support |
 
 The `legacy-c` branch has the last version with its native libraries in C. It is frozen.

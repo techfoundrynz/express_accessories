@@ -52,6 +52,7 @@
 (import "lib/can.lisp" 'can)
 (import "lib/adapters/refloat.lisp" 'refloat-adapter)
 ; telemetry
+(import "../lib_sdlog/sdlog.lisp" 'sdlog)
 (import "lib/logger.lisp" 'logger)
 (import "lib/gnss.lisp" 'gnss)
 (import "lib/humidity.lisp" 'humidity)
