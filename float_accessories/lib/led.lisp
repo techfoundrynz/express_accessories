@@ -306,7 +306,7 @@
         (if (!= (bitwise-and changes (shl 1 strip)) 0) {
             (var o (* strip 12))
             (var seg (bufget-u8 led-output (+ o 11)))
-            (if (!= (bitwise-and changes (shl 0x200 strip)) 0) (ext-esp_led-seg-blend seg 400))
+            (if (!= (bitwise-and changes (shl 0x200 strip)) 0) (ext-esp_led-seg-blend seg 300))
             ; One call, not five: seg-look sets the whole appearance under a single
             ; lock acquisition in the lib.
             (ext-esp_led-seg-look seg (bufget-u8 led-output (+ o 4)) (bufget-u8 led-output (+ o 5))

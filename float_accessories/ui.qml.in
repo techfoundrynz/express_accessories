@@ -4037,11 +4037,13 @@ Item {
                             Rectangle { Layout.fillWidth: true; Layout.topMargin: 2; height: 1; color: theme.divider }
 
                             Repeater {
-                                model: ["Updates…", qsTr("About Float Accessories")]
+                                model: ["Updates…", "Test Mode…", qsTr("About Float Accessories")]
                                 ItemDelegate {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 42
                                     padding: 0
+                                    enabled: index !== 1 || !statusTimeout
+                                    opacity: enabled ? 1 : 0.45
                                     background: Rectangle {
                                         radius: 8
                                         color: parent.down || parent.hovered ? theme.surface2 : "transparent"
@@ -4057,6 +4059,7 @@ Item {
                                     onClicked: {
                                         statusPopup.close()
                                         if (index === 0) updateDialog.open()
+                                        else if (index === 1) simPopup.open()
                                         else aboutDialog.open()
                                     }
                                 }
@@ -6734,13 +6737,6 @@ Item {
                                 color: theme.textSecondary
                                 font.pixelSize: 12
                                 text: "Print Report sends a system snapshot to the console even when logging is off."
-                            }
-
-                            FaButton {
-                                Layout.fillWidth: true
-                                text: "Open Test Mode"
-                                enabled: !statusTimeout
-                                onClicked: simPopup.open()
                             }
                         }
                     }
