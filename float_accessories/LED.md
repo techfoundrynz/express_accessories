@@ -174,7 +174,7 @@ their own, and use the speed of whichever of the three is in force.
 | 1 | Battery | battery gauge; Solid on the front and rear without battery data | red to green |
 | 2 | Comet | a dot with a tail of two thirds of the strip, end to end | own |
 | 3 | Waves | slow overlapping waves | own |
-| 4 | Fire | flames, which get lighter where they are hot | own |
+| 4 | Fire | flickers like a flame | own |
 | 5 | Rainbow | slow rainbow | rainbow |
 | 6 | Strobe | flashing | own |
 | 7 | Rave | fast rainbow | neon |
@@ -238,7 +238,7 @@ two are accidentally pooled.
 | Look | ms | Pattern | Was |
 |---|---|---|---|
 | `Alarm` | 176 | pushback alarm | spd 24 |
-| `BrakeFlash` | 340 | brake light, in the styles that flash | |
+| `BrakeFlash` | 340 | brake light, in the styles that flash, after 0.17 s of solid red | |
 | `Strobe` | 211 | Strobe | spd 20 |
 | `Rave` | 614 | Rave | spd 220 |
 | `Felony` | 792 | Felony | spd 4 |
@@ -298,7 +298,7 @@ Two overrides run after that chain:
   the tail is red. **Brake Light Style** chooses how: at the normal brightness
   (`Standard`), at **Max Brightness** (`Bright`), with three flashes first, always
   flashing, or flashing at or below **Hard Braking Current**. It flashes three times a
-  second and is never black in between. It stays on for 0.4 s, and only starts with
+  second, starting lit. It stays on for 0.4 s, and only starts with
   flashes again after a second without braking.
 - **Charging display** — battery gauge on both strips, pulsing.
 

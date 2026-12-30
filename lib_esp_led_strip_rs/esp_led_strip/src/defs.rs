@@ -13,7 +13,7 @@ pub const FX_RAINBOW: u8 = 5;
 pub const FX_SPARKLE: u8 = 6;
 pub const FX_COMET: u8 = 7;
 pub const FX_GAUGE: u8 = 8; // fill by the fx_val param; battery gradient when color = 0
-pub const FX_STROBE: u8 = 9; // hard on/off flash; the fx_val param is how much darker off is, 255 is black
+pub const FX_STROBE: u8 = 9; // hard on/off flash
 pub const FX_LARSON: u8 = 10; // bouncing eye with tail (knight rider)
 pub const FX_FELONY: u8 = 11; // halves alternate red/blue
 pub const FX_THEATER: u8 = 12; // marquee - every third pixel, marching
@@ -22,7 +22,6 @@ pub const FX_WAVES: u8 = 14; // overlapping slow waves (pacifica-like)
 pub const FX_CANDLE: u8 = 15; // warm uneven flicker
 pub const FX_HEARTBEAT: u8 = 16; // thump-thump double pulse
 pub const FX_TURN: u8 = 17; // turn signal - the fx_val param selects the mode (see below)
-pub const FX_FIRE: u8 = 18; // flames: hot pixels go past the colour, so orange turns yellow
 
 // Turn-signal modes for FX_TURN, in the segment's fx_val. The strip splits at its
 // centre; a mode picks a side and a style. (mode - 1) / 3 is the side and

@@ -3,11 +3,11 @@
 use crate::defs::*;
 use crate::strip::Segment;
 
-/// Colours are packed 0xWWRRGGBB. Above 255 the weaker channels catch up with a full one.
+/// Colours are packed 0xWWRRGGBB.
 pub fn scale(color: u32, num: u32) -> u32 {
     let mut out = 0;
     for shift in [0, 8, 16, 24] {
-        out |= (((color >> shift) & 0xFF) * num / 255).min(255) << shift;
+        out |= (((color >> shift) & 0xFF) * num / 255) << shift;
     }
     out
 }
@@ -138,8 +138,7 @@ impl Segment {
                 let full = if self.spd != 0 { 140 + triangle(ph / 8) * 115 / 255 } else { 255 };
                 (along, if i < (n * val).div_ceil(255) { full } else { 0 })
             }
-            // New hue per flash. It starts lit, as a warning should show at once.
-            FX_STROBE => (ph / 64 * 61, if ph / 64 & 1 == 0 { 255 } else { 255 - self.fx_val as u32 }),
+            FX_STROBE => (ph / 64 * 61, lit(ph / 64 & 1 != 0)), // new hue per flash
             FX_FELONY => {
                 let swap = ph / 48 & 1 != 0;
                 color = if (i < n / 2) == swap { 0x0000FF } else { 0xFF0000 };
@@ -161,15 +160,14 @@ impl Segment {
                 let w3 = triangle(along + 85 + ph / 20);
                 ((w1 + w3) / 2, 64 + w2 * 191 / 255)
             }
-            FX_CANDLE | FX_FIRE => {
+            FX_CANDLE => {
                 // Smooth noise per pixel, interpolated between flicker steps
                 if color == 0 {
-                    color = if self.fx == FX_FIRE { 0xFF4800 } else { 0xFF9329 };
+                    color = 0xFF9329;
                 }
                 let (t, f) = (ph / 128, (ph & 127) * 2);
                 let (b1, b2) = (noise(i, t) & 0xFF, noise(i, t + 1) & 0xFF);
-                let heat = (b1 * (255 - f) + b2 * f) / 255;
-                (0, if self.fx == FX_FIRE { 60 + heat * 390 / 255 } else { 100 + heat * 155 / 255 })
+                (0, 100 + (b1 * (255 - f) + b2 * f) / 255 * 155 / 255)
             }
             FX_HEARTBEAT => {
                 // Strong thump, short gap, weaker thump, rest with a faint glow

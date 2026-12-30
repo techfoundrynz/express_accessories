@@ -97,7 +97,7 @@ static LOOKS: [Look; 25] = [
     solid(CHOSEN),
     look(FX_COMET, 0, CHOSEN, 0, 1100),
     look(FX_WAVES, 0, CHOSEN, 0, 6000),
-    look(FX_FIRE, 0, CHOSEN, 0, 3000),
+    look(FX_CANDLE, 0, CHOSEN, 0, 3000),
     look(FX_RAINBOW, PAL_RGBW, 0, 0, 4224),
     look(FX_STROBE, 0, CHOSEN, 0, 211),
     look(FX_RAINBOW, PAL_NEON, 0, 0, 614),
@@ -143,6 +143,8 @@ const BRAKE_REST: f32 = 1.0;
 /// Three flashes. Three a second is what is safe for most people.
 const BRAKE_FLASHES: f32 = 1.0;
 const BRAKE_CYCLE: u16 = 340; // ms
+/// The strobe starts dark, so the first flash is solid red
+const BRAKE_FIRST_FLASH: f32 = 0.17;
 
 const BRAKE_STANDARD: i32 = 0;
 const BRAKE_FLASH_FIRST: i32 = 2;
@@ -349,6 +351,8 @@ pub struct Lights {
     brake_start: f32,
     brake_end: f32,
     hard_brake_end: f32,
+    /// Since the flashes began
+    brake_flash: f32,
     trying_brake: f32,
 }
 
@@ -369,6 +373,7 @@ impl Lights {
             &mut self.brake_start,
             &mut self.brake_end,
             &mut self.hard_brake_end,
+            &mut self.brake_flash,
             &mut self.trying_brake,
         ] {
             *age += dt;
@@ -525,10 +530,6 @@ impl Lights {
             if want.effect == FX_GAUGE || want.effect == FX_TURN {
                 want.value = value[strip];
             }
-            if want.effect == FX_STROBE {
-                // How dark it gets between flashes. Never black for the brake light.
-                want.value = if show[strip] == BrakeFlash { 180 } else { 255 };
-            }
             if want.segment >= 0 && (self.resend || self.output.looks[strip] != want) {
                 self.output.looks[strip] = want;
                 changes |= 1 << strip;
@@ -570,7 +571,11 @@ impl Lights {
             BRAKE_FLASH_HARD => self.hard_brake_end < BRAKE_FLASHES,
             _ => false,
         };
-        (self.brake_end < BRAKE_HOLD).then_some(if flash { BrakeFlash } else { Red })
+        let on = self.brake_end < BRAKE_HOLD;
+        if !on || !flash {
+            self.brake_flash = 0.0;
+        }
+        on.then_some(if self.brake_flash >= BRAKE_FIRST_FLASH { BrakeFlash } else { Red })
     }
 
     fn track_direction(&mut self, input: &Inputs) {
