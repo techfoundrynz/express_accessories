@@ -1,6 +1,6 @@
 # Pubmote
 
-Receiver for the [Pubmote](https://github.com/techfoundrynz/pubremote) remote on a VESC Express: pairing, stick input and telemetry, over ESP-NOW or Bluetooth. Written in LispBM. [Float Accessories](../float_accessories/README.md) uses it.
+Receiver for the [Pubmote](https://github.com/techfoundrynz/Pubmote) remote on a VESC Express: pairing, stick input and telemetry, over ESP-NOW or Bluetooth. Written in LispBM. [Float Accessories](../float_accessories/README.md) uses it.
 
 This folder is not a package. Copy it next to your package, or add this repository as a submodule.
 
@@ -74,7 +74,15 @@ A complete receiver. It keeps its settings in the EEPROM and prints the stick po
 (spawn pubmote-loop)
 ```
 
-To pair, start pairing on the remote and run `(pubmote-pair code)` with the code it shows. When both show the same code, run `(pubmote-pair -1)` to accept.
+Float Accessories is a larger example: `float_accessories.lisp` has the setup and restarts threads that crash, `lib/utils.lisp` the event handler, `lib/commands.lisp` passes app data on, and `ui.qml.in` has the page for pairing.
+
+## Pairing
+
+1. Start pairing on the remote and run `(pubmote-pair code)` with the code it shows.
+2. The state changes from `PUBMOTE_PAIR_IDLE` (0) to `PUBMOTE_PAIR_INITIATED` (1), and to `PUBMOTE_PAIR_BONDING` (2) once the remote has answered.
+3. When both show the same code, run `(pubmote-pair -1)` to accept, or `(pubmote-pair -2)` to reject.
+
+After 60 s without an answer it rejects by itself. `on-pairing-state` gets every change, for example to show it on a page.
 
 ## Setup
 
@@ -82,7 +90,7 @@ To pair, start pairing on the remote and run `(pubmote-pair code)` with the code
 
 | Key | Value |
 | --- | --- |
-| `vehicle-type` | `PUBMOTE_VEHICLE_*`, shown by the remote |
+| `vehicle-type` | `PUBMOTE_VEHICLE_UNSPECIFIED` (default), `_ONEWHEEL`, `_ESKATE`, `_SCOOTER` or `_EUC`. The remote gets it. |
 | `on-control` | `(fn (jsy jsx bt-c bt-z is-rev))`, called for every stick packet. The stick is -1.0 to 1.0. Keep it short. |
 | `get-telemetry` | `(fn ())`, returns the list below |
 | `get-config` | `(fn (key))`, returns a setting. Also called for every packet, so it must be fast. |
@@ -90,20 +98,20 @@ To pair, start pairing on the remote and run `(pubmote-pair code)` with the code
 | `save-config` | `(fn ())`, stores the settings after pairing |
 | `on-pairing-state` | `(fn (state))`, state is `PUBMOTE_PAIR_*` |
 | `send-msg` | `(fn (text))`, message for the user. Printed if not set. |
-| `log` | `(fn (level text))`, level is `PUBMOTE_LOG_*`. Silent if not set. |
-| `log-active` | `(fn ())`, `nil` skips building debug messages |
-| `wifi-channel-lock` | `'off` if you manage Wi-Fi yourself. Otherwise the library leaves the access point while a remote is connected, as ESP-NOW needs a fixed channel. |
+| `log` | `(fn (level text))`, see [Log](#log). Silent if not set. |
+| `log-active` | `(fn ())`, `nil` skips building debug messages. Without it they are all built. |
+| `wifi-channel-lock` | `'off` if you manage Wi-Fi yourself, see [Wi-Fi](#wi-fi) |
 
 Settings:
 
 | Key | Value |
 | --- | --- |
-| `pubmote-enabled` | 1 or 0 |
-| `pubmote-loop-delay` | Telemetry rate in Hz |
+| `pubmote-enabled` | 1, or 0 to ignore the remote and send nothing |
+| `pubmote-loop-delay` | Telemetry rate in Hz. Below 1 it uses 30. |
 | `pubmote-secret-code` | Pairing code, set by the library |
 | `pubmote-remote-mac-a`, `pubmote-remote-mac-b` | Address of the remote, set by the library. `mac-a` is -1 when not paired, and 0 when paired over Bluetooth. |
 
-Store the last three as 32 bit integers.
+Store the last three as 32 bit integers. They are the only ones that the library changes, so `save-config` only has to store these.
 
 Telemetry, in this order:
 
@@ -131,13 +139,30 @@ Telemetry, in this order:
 | `(pubmote-loop)` | Sends telemetry and handles pairing. Run it in its own thread. To stop it, set `pubmote-exit-flag` to `t`. It is `nil` again once the loop has stopped. |
 | `(pubmote-rx src des data rssi)` | Pass it every `event-esp-now-rx` |
 | `(pubmote-ble-rx data)` | Pass it app data that starts with `PUBMOTE_MAGIC` |
-| `(pubmote-pair code)` | 0 or more: start pairing with this code. -1: accept. -2: reject, stop or unpair. Pairing stops by itself after 60 s. |
+| `(pubmote-pair code)` | 0 or more: start pairing with this code. -1: accept. -2: reject, stop or unpair. |
 | `(pubmote-connected)` | 1 if a packet arrived in the last second, else 0 |
 
 `pubmote-version` has the version of the remote once `pubmote-version-received` is `t`. `pubmote-loop-ticks` counts the rounds of the loop. You may reset it.
+
+## Log
+
+| Level | For |
+| --- | --- |
+| `PUBMOTE_LOG_ERROR` | Not used yet |
+| `PUBMOTE_LOG_WARN` | Problems that the user should see |
+| `PUBMOTE_LOG_INFO` | Pairing, Wi-Fi channel and version of the remote |
+| `PUBMOTE_LOG_DEBUG` | Details. Most that could come with every packet are limited to one every 2 s |
+
+## Wi-Fi
+
+ESP-NOW only works while both sides are on the same channel. If the Express is set to station mode but is not connected, it searches all channels. So the library stops this search on the first packet of the remote, and starts it again 10 s after the last one. A connection to an access point stays as it is.
+
+With `'off` it never does this, and the remote can lose the link while the Express searches.
 
 ## Good to know
 
 - Handle an error in your event handler with `trap`, or it stops and the stick with it.
 - ESP-NOW needs Wi-Fi turned on, as station or access point. Without it only Bluetooth works.
+- Over Bluetooth the remote uses the connection of the Express for apps. Your own app data must not start with `PUBMOTE_MAGIC` (169).
+- The telemetry list is that of receiver API version 2. The remote learns the version when it connects.
 - `pubmote-vars.lisp` creates its mutex and the throttle list before `@const-start` on purpose. They are changed in place and cannot be in flash.
