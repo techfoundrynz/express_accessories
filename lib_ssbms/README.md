@@ -76,7 +76,7 @@ Needs [lib_ble_client](../lib_ble_client/README.md) and its Bluetooth settings. 
 }))
 ```
 
-The page sends `(ssbms-ble-request-scan)` to search for 5 seconds, `(ssbms-ble-select a b)` to select a BMS from the results, and `(ssbms-ble-select 0 0)` to forget it. It gets these texts:
+The page sends `(ssbms-ble-request-scan)` to search for 5 seconds, `(ssbms-ble-select a b)` to select a BMS from the results, and `(ssbms-ble-select 0 0)` to forget it. Send `a` and `b` with `i32` after the number, for example `(ssbms-ble-select 5i32 6i32)`, because LispBM only keeps 28 bits of a plain number. It gets these texts:
 
 | Text | Meaning |
 | --- | --- |
