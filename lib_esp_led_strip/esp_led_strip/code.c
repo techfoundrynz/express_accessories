@@ -699,11 +699,12 @@ static void render_seg(esp_led_t *st, const seg_t *s, uint8_t master_cur) {
 		};
 		unsigned int type = s->type <= TYPE_WRGB ? s->type : TYPE_GRB;
 		int channels = type >= TYPE_GRBW ? 4 : 3;
-		uint8_t *px = tx + i * colors;
 		for (int k = 0; k < channels; k++) {
 			int new = (c >> shifts[type][k]) & 0xFF;
-			px[k] = new + (last[i * colors + k] - new) * keep / 256;
+			tx[k] = new + (last[k] - new) * keep / 256;
 		}
+		tx += colors;
+		last += colors;
 	}
 }
 
@@ -756,8 +757,9 @@ static void render_thd(void *arg) {
 
 			// Kept in every frame, this adds up to a linear blend that ends on time
 			uint32_t left = s->blend_ms;
-			s->keep = left > elapsed ? (left - elapsed) * 256 / left : 0;
-			s->blend_ms = left > elapsed ? left - elapsed : 0;
+			uint32_t rest = left > elapsed ? left - elapsed : 0;
+			s->keep = rest ? rest * 256 / left : 0;
+			s->blend_ms = rest;
 		}
 		uint8_t master_cur = st->master_cur;
 		uint32_t refresh_ms = st->refresh_ms;
@@ -1213,13 +1215,17 @@ static lbm_value ext_seg_look(lbm_value *args, lbm_uint argn) {
 
 // Field ids, so the per-segment and all-segment variants share one setter.
 enum { SET_FX = 0, SET_PAL, SET_BRI, SET_SPD, SET_COLOR, SET_ON, SET_REVERSE, SET_SIZE, SET_FX_VAL,
-	SET_AUTO_WHITE, SET_COLOR_FADE, SET_CYCLE, SET_BLEND };
+	SET_AUTO_WHITE, SET_COLOR_FADE,
+	SET_CYCLE, SET_BLEND /* times, up to 0xFFFF */ };
 
 static void seg_set(esp_led_t *st, seg_t *s, int field, uint32_t v) {
+	if (field >= SET_CYCLE && v > 0xFFFF) {
+		v = 0xFFFF;
+	}
 	switch (field) {
 	case SET_FX:      fx_set(st, s, (uint8_t)v); break;
-	case SET_CYCLE:   s->cycle_ms = (uint16_t)(v > 0xFFFF ? 0xFFFF : v); break;
-	case SET_BLEND:   s->blend_ms = (uint16_t)(v > 0xFFFF ? 0xFFFF : v); break;
+	case SET_CYCLE:   s->cycle_ms = (uint16_t)v; break;
+	case SET_BLEND:   s->blend_ms = (uint16_t)v; break;
 	case SET_PAL:     s->pal = (uint8_t)v; break;
 	case SET_BRI:     s->bri = (uint8_t)v; break;
 	case SET_SPD:     s->spd = (uint8_t)v; break;

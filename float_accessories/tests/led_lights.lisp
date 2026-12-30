@@ -92,7 +92,7 @@
 ; of the same pattern.
 (defun blends () {
     (var out nil)
-    (loopforeach c calls (if (eq (ix c 0) 'blend) (setq out (cons (rest c) out))))
+    (loopforeach c calls (if (eq (ix c 0) 'blend) (setq out (cons (cdr c) out))))
     (setq calls nil)
     (reverse out)
 })
@@ -144,7 +144,7 @@
 
 ; ---- Only changes are passed on, everything again after a new setup.
 (setup-with nil)
-(expect (length calls) 10)
+(expect (length calls) 12)
 (setq calls nil)
 (after 0.05)
 (expect calls nil)

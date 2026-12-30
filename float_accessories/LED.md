@@ -152,10 +152,13 @@ which highbeam lights.
 - In **upside-down / darkride** (state 4) the thresholds are inverted, so the
   lights stay the right way round.
 - Direction is ignored entirely during **wheelslip** (state 3).
-- A change must persist for **0.5 s** before it commits. If rpm settles back
+- A change must persist for **0.25 s** before it commits. If rpm settles back
   before the window elapses the pending change is dropped, so a rock or a bit of
   rollback does not flip the lights — and does not leave the debounce disarmed
   for the next real reversal.
+- The front and rear then blend into their new patterns over 0.4 s, as after any other
+  change of pattern (`ext-esp_led-seg-blend`). Another color of the same pattern fades
+  instead, and the brake light and warnings do not wait for either.
 - Direction resets to forward whenever the board is not riding, not mall-grabbed
   and not showing a charge.
 
