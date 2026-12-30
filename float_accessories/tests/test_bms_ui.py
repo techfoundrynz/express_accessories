@@ -8,6 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class BmsUiTests(unittest.TestCase):
+    def test_selection_sends_all_bits_of_the_address(self):
+        # Without i32 the reader on the ESP32 only keeps 28 bits.
+        self.assertIn('"(ssbms-ble-select " + model.a + "i32 " + model.b + "i32)"',
+                      (ROOT / "ui.qml.in").read_text(encoding="utf-8"))
+
     def test_saved_bms_is_not_assumed_to_be_connecting_or_connected(self):
         node = shutil.which("node") or shutil.which("node.exe")
         if not node:

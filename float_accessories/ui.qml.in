@@ -4524,7 +4524,7 @@ Item {
                                             text: ssbmsBleConnectText(model.a, model.b)
                                             enabled: !linked && !ssbmsBleScanning && (!current || !ssbmsBleConnecting)
                                             onClicked: sendCode(String.fromCharCode(102) + String.fromCharCode(1)
-                                                + "(ssbms-ble-select " + model.a + " " + model.b + ")")
+                                                + "(ssbms-ble-select " + model.a + "i32 " + model.b + "i32)")
                                         }
                                     }
                                 }

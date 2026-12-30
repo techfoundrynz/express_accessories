@@ -311,6 +311,9 @@
     packed
 })
 
+; Half of a packed address as an int. bufget-i32 only keeps 28 bits on the ESP32.
+(defun blec-int (packed offset) (to-i32 (bufget-u32 packed offset)))
+
 ; The paired peer from its two stored ints in packed form, or nil.
 (defun blec-saved-peer (a b) {
     (var packed (bufcreate 8))
@@ -338,8 +341,8 @@
 (defun blec-report (tag connected handle peer extra) {
     (var rssi (if connected (ble-client-connect handle) nil))
     (send-data (str-merge tag (if connected " 1 " " 0 ")
-        (str-from-n (if connected (bufget-i32 peer 0) 0) "%d") " "
-        (str-from-n (if connected (bufget-i32 peer 4) 0) "%d") " "
+        (str-from-n (if connected (blec-int peer 0) 0) "%d") " "
+        (str-from-n (if connected (blec-int peer 4) 0) "%d") " "
         (str-from-n (if (number? rssi) rssi 0) "%d") extra))
 })
 
@@ -373,8 +376,8 @@
                         (if (not (blec-seen packed seen)) {
                             (setq seen (cons packed seen))
                             (send-data (str-merge tag " "
-                                (str-from-n (bufget-i32 packed 0) "%d") " "
-                                (str-from-n (bufget-i32 packed 4) "%d") " "
+                                (str-from-n (blec-int packed 0) "%d") " "
+                                (str-from-n (blec-int packed 4) "%d") " "
                                 (str-from-n (ix event 3) "%d") " " (or (blec-adv-name (ix event 4)) "Bluetooth device")))
                         })))
                 (if (and (eq mode 'link) (or found (stop))) (setq done t))
