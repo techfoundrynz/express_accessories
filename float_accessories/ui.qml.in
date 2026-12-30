@@ -1806,6 +1806,9 @@ Item {
     readonly property string releasesUrl: "https://github.com/techfoundrynz/express_accessories/releases"
     // The device this page was loaded from. Only this one is ever written to.
     property string pageDevice: ""
+    // The package tells its chip only while it runs, so also ask the VESC Express itself
+    property string askedChip: ""
+    readonly property string updateChip: gpioTarget || askedChip
     property var updateList: []
     property var updatePick: null     // the chosen entry of updateList
     property var updateData: null     // its package, once downloaded and checked
@@ -1825,17 +1828,17 @@ Item {
         return 0
     }
 
-    // The package for the chip is much smaller than the universal one: a faster
-    // install, and more flash for the startup image. Without a known chip, or in
-    // releases from before there was one for each chip, it is the universal one.
-    // Those old ones do not support the ESP32 and the ESP32-S31.
+    // The package for the chip, as the universal one can be too large for the flash:
+    // then it installs but does not start. Releases from before there was one for each
+    // chip have only a universal one. They do not support the ESP32 and the ESP32-S31.
     function choosePackage(assets, version, chip) {
+        if (!chip) return null
         var names = {}, perChip = false
         for (var i = 0; i < assets.length; i++) {
             names[assets[i].name] = assets[i]
             if (assets[i].name.indexOf("float_accessories_") === 0) perChip = true
         }
-        if (chip && (perChip || chip === "esp32" || chip === "esp32s31"))
+        if (perChip || chip === "esp32" || chip === "esp32s31")
             return names["float_accessories_" + chip + "-" + version + ".vescpkg"] || null
         return names["float_accessories-" + version + ".vescpkg"] || null
     }
@@ -2048,7 +2051,7 @@ Item {
     }
 
     function downloadUpdate() {
-        var pick = updatePick, asset = choosePackage(pick.assets, pick.version, gpioTarget)
+        var pick = updatePick, asset = choosePackage(pick.assets, pick.version, updateChip)
         updateError = updateProblem()
         if (updateError || !asset) return
         updateBusy = "Downloading " + pick.version + "…"
@@ -2060,6 +2063,15 @@ Item {
                 updateError = e.message + " Nothing was installed."
             }
         })
+    }
+
+    function askChip() {
+        if (!updateProblem()) mCommands.lispSendReplCmd("(str-merge \"fa-chip \" (sysinfo 'hw-target))")
+    }
+
+    function applyChip(message) {
+        var chip = /"fa-chip (\w+)"/.exec(message)
+        if (chip) askedChip = chip[1].toLowerCase()
     }
 
     // Why nothing can be installed now, or ""
@@ -2082,7 +2094,7 @@ Item {
                 : "All settings go back to the defaults, also the pairing with the remote."
                   + (hasPage ? " To keep them, first save them in VESC Tool: open the settings page of Float Accessories"
                      + " and choose Save XML. Load that file and write it after the install." : ""))
-            + "\n\nThe lights and the remote stop during the install. It takes some minutes, and longer over Bluetooth."
+            + "\n\nThe lights and the remote stop during the install. Over USB it takes about half a minute, and longer over Bluetooth."
             + "\n\nDo not ride: the vehicle must stand still, with nobody on it. Leave its power on, stay close"
             + " and keep VESC Tool open until it is done."
             + (compareVersions(updatePick.version, "4.4.1") >= 0
@@ -2167,6 +2179,14 @@ Item {
     }
 
     onInstallerChanged: if (!installer) updateDialog.close()
+
+    Timer {
+        interval: 1000
+        repeat: true
+        triggeredOnStart: true
+        running: updateDialog.visible && !updateChip && !installer
+        onTriggered: askChip()
+    }
 
     Timer {
         id: updateTimeout
@@ -2270,7 +2290,8 @@ Item {
                 visible: !updateData && updateList.length > 0
                 color: fieldLabelStyle.color
                 font.pixelSize: fieldLabelStyle.pixelSize
-                text: !updateList.length ? "" : compareVersions(updateList[0].version, installedVersion) < 0
+                text: !updateList.length ? "" : !updateChip ? "Waiting for the VESC Express…"
+                    : compareVersions(updateList[0].version, installedVersion) < 0
                     ? "Update available: " + updateList[0].version : "This is the newest version."
             }
 
@@ -2284,7 +2305,7 @@ Item {
                 ScrollBar.vertical: ScrollBar {}
 
                 delegate: ItemDelegate {
-                    readonly property bool usable: !!choosePackage(modelData.assets, modelData.version, gpioTarget)
+                    readonly property bool usable: !!choosePackage(modelData.assets, modelData.version, updateChip)
                     readonly property bool picked: !!updatePick && updatePick.version === modelData.version
                     width: ListView.view.width
                     padding: 10
@@ -2307,8 +2328,8 @@ Item {
                             Text {
                                 color: fieldLabelStyle.color
                                 font.pixelSize: 12
-                                text: usable ? (modelData.prerelease ? "Pre-release, " : "") + modelData.date
-                                             : "Not for " + gpioTarget.toUpperCase()
+                                text: usable || !updateChip ? (modelData.prerelease ? "Pre-release, " : "") + modelData.date
+                                                            : "Not for " + updateChip.toUpperCase()
                             }
                         }
 
@@ -6666,6 +6687,7 @@ Item {
 
         function onLispPrintReceived(str) {
             applyBootLog(str)
+            applyChip(str)
         }
 
         function onCustomAppDataReceived(data) {

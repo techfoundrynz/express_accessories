@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 QML = (ROOT / "ui.qml.in").read_text(encoding="utf-8")
 FUNCTIONS = ("compareVersions", "choosePackage", "parseReleases", "sha256", "inflateStart", "settingsFormat",
              "checkPackage", "updateGet", "stopUpdateRequest", "loadReleases", "downloadUpdate", "updateProblem",
-             "updateWarning", "startUpdate")
+             "updateWarning", "startUpdate", "askChip", "applyChip")
 
 SETUP = '''
 const assert = require('assert');
@@ -30,6 +30,7 @@ const devices = { local() { return local; }, can(id) { return id === 36 ? EXPRES
 const target = () => !connected ? null : sendCan ? devices.can(canId) : devices.local();
 const params = (id) => ({ hwTypeStr: () => id && id !== MOTOR ? 'Custom Module' : 'VESC', uuid: id || '' });
 const mCommands = {
+    lispSendReplCmd(text) { asked.push(text); },
     eraseQmluiResReceived: signal(), writeQmluiResReceived: signal(), lispEraseCodeRx: signal(), lispWriteCodeRx: signal(),
     getSendCan: () => sendCan, getCanSendId: () => canId,
     setSendCan(on, id) { sendCan = on; if (id >= 0) canId = id; },
@@ -93,13 +94,13 @@ XMLHttpRequest.DONE = 4;
 const updateTimeout = { restart() { this.running = true; }, stop() { this.running = false; } };
 
 const container = {}, releasesUrl = 'https://github.com/techfoundrynz/express_accessories/releases';
-let installedVersion = '4.5.0', aboutMd = 'Settings format: cd643667', pageDevice, gpioTarget, statusTimeout, gnssFix, gnssSpeed;
+let installedVersion = '4.5.0', aboutMd = 'Settings format: cd643667', pageDevice, updateChip, askedChip, asked, statusTimeout, gnssFix, gnssSpeed;
 let updateList, updatePick, updateData, updateFormat, updateBusy, updateError, updateRequest, installer;
 function reset() {
     written = []; local = EXPRESS; connected = fwRx = true; lastDevice = pageDevice = EXPRESS; ignoring = false;
     sendCan = false; canId = -1; dialogs = []; during = () => {}; progressName = 'pkgInstallProgress'; imports = true;
     liveDevice = () => target(); runners = []; requests = [];
-    gpioTarget = 'esp32s3'; statusTimeout = gnssFix = false; gnssSpeed = 0;
+    updateChip = 'esp32s3'; askedChip = ''; asked = []; statusTimeout = gnssFix = false; gnssSpeed = 0;
     updateList = []; updatePick = updateData = updateRequest = installer = null; updateFormat = updateBusy = updateError = '';
 }
 reset();
@@ -154,8 +155,9 @@ assert.deepEqual([list[0].notes, list[1].notes, list[1].date], ['', '- Notes', '
 const pick = (assets, version, chip) => (choosePackage(assets, version, chip) || { name: null }).name;
 assert.equal(pick(current, '4.6.0', 'esp32s3'), 'float_accessories_esp32s3-4.6.0.vescpkg');
 assert.equal(pick(current, '4.6.0', 'esp32'), 'float_accessories_esp32-4.6.0.vescpkg');
-// The chip is unknown while the package does not run
-assert.equal(pick(current, '4.6.0', ''), 'float_accessories-4.6.0.vescpkg');
+// Not the universal one while the chip is unknown, as it can be too large
+assert.equal(pick(current, '4.6.0', ''), null);
+assert.equal(pick(old, '4.1.0', ''), null);
 assert.equal(pick(current, '4.6.0', 'esp32p4'), null);
 // Before there was one for each chip
 assert.equal(pick(old, '4.1.0', 'esp32c3'), 'float_accessories-4.1.0.vescpkg');
@@ -163,6 +165,22 @@ assert.equal(pick(old, '4.1.0', 'esp32'), null);
 assert.equal(pick(old, '4.1.0', 'esp32s31'), null);
 assert.equal(pick([], '4.1.0', ''), null);
 ''', current=names("4.6.0"), old=names("4.1.0", ()))
+
+    def test_chip_is_asked_when_the_package_does_not_run(self):
+        self.run_js('''
+askChip();
+assert.deepEqual(asked, ["(str-merge \\"fa-chip \\" (sysinfo 'hw-target))"]);
+applyChip('> "ESP32S3"');
+applyChip('In: (str-merge "fa-chip " (sysinfo (quote hw-target)))');  // An error message
+assert.equal(askedChip, '');
+applyChip('> "fa-chip esp32s3"');
+assert.equal(askedChip, 'esp32s3');
+asked = []; lastDevice = MOTOR;
+askChip();
+assert.deepEqual(asked, []);  // Another device is selected
+''')
+        self.assertIn('readonly property string updateChip: gpioTarget || askedChip', QML)
+        self.assertIn("running: updateDialog.visible && !updateChip && !installer", QML)
 
     def test_download_is_checked(self):
         cases = {"good": package(), "stored": package(level=0), "other": package(name="Refloat"),
