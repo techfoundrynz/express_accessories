@@ -15,13 +15,14 @@ class VehicleTests(unittest.TestCase):
         files = [ROOT / "lib/utils.lisp", ROOT / "lib/settings-vars.lisp",
                  ROOT / "lib/settings.lisp", ROOT / "lib/vehicle.lisp",
                  ROOT / "lib/bms-vars.lisp", ROOT / "lib/bms.lisp",
-                 ROOT / "lib/bms-backend.lisp", ROOT / "lib/adapters/ssbms.lisp",
-                 ROOT / "lib/adapters/ssbms-uart.lisp",
+                 ROOT / "lib/bms-backend.lisp", ROOT.parent / "lib_ssbms/ssbms.lisp",
+                 ROOT.parent / "lib_ssbms/ssbms-uart.lisp",
+                 ROOT.parent / "lib_ssbms/ssbms-ble.lisp", ROOT / "lib/adapters/ssbms.lisp",
                  ROOT / "lib/lighting-control.lisp", ROOT / "lib/can.lisp",
                  ROOT.parent / "lib_esp_led_strip_rs/esp_led_defs.lisp",
                  ROOT / "lib/led-vars.lisp", ROOT / "lib/led.lisp",
                  ROOT / "tests/led_fake.lisp",
-                 ROOT / "pubmote/pubmote-consts.lisp", ROOT / "lib/commands.lisp"]
+                 ROOT.parent / "lib_pubmote/pubmote-consts.lisp", ROOT / "lib/commands.lisp"]
         if adapter:
             files.append(ROOT / "lib/adapters/refloat.lisp")
         program = "\n".join(p.read_text() for p in files)

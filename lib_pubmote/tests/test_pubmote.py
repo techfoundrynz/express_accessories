@@ -2,17 +2,23 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent / "tests"))
+from readme_example import run_example
 
 
 class PubmoteLoopTests(unittest.TestCase):
+    def test_example(self):
+        run_example(self, "lib_pubmote")
+
     @unittest.skipUnless(os.environ.get("LBM_TEST_RUNNER"), "Set LBM_TEST_RUNNER")
     def test_version_exchange_retries_after_lost_first_version(self):
-        files = ["pubmote/pubmote-consts.lisp", "pubmote/pubmote-vars.lisp",
-                 "pubmote/pubmote-utils.lisp", "pubmote/pubmote.lisp", "tests/pubmote_version.lisp"]
+        files = ["pubmote-consts.lisp", "pubmote-vars.lisp",
+                 "pubmote-utils.lisp", "pubmote.lisp", "tests/pubmote_version.lisp"]
         program = "\n".join((ROOT / p).read_text() for p in files)
         program = program.replace("@const-start", "").replace("@const-end", "")
         with tempfile.TemporaryDirectory() as tmp:
@@ -24,8 +30,8 @@ class PubmoteLoopTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("LBM_TEST_RUNNER"), "Set LBM_TEST_RUNNER")
     def test_pairing_telemetry_and_rate(self):
-        files = ["pubmote/pubmote-consts.lisp", "pubmote/pubmote-vars.lisp",
-                 "pubmote/pubmote-utils.lisp", "pubmote/pubmote.lisp", "tests/pubmote_loop.lisp"]
+        files = ["pubmote-consts.lisp", "pubmote-vars.lisp",
+                 "pubmote-utils.lisp", "pubmote.lisp", "tests/pubmote_loop.lisp"]
         program = "\n".join((ROOT / p).read_text() for p in files)
         program = program.replace("@const-start", "").replace("@const-end", "")
         for old, new in [("systime", "test-clock"), ("secs-since", "test-age"), ("yield", "test-yield")]:

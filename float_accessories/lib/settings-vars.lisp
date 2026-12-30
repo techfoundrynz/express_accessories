@@ -37,9 +37,6 @@
 (def gnss-context-id -1)
 (def gnss-exit-flag nil)
 
-; State
-(def log-running false)
-
 (def hum 0)
 (def hum-temp 0)
 

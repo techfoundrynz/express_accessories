@@ -5,27 +5,11 @@
 (def SSBMS-UART-BAUD 115200)
 (def ssbms-uart-open nil)
 
-(defunret ssbms-uart-init () {
-    (var rx (get-config 'ssbms-uart-rx-pin))
-    (var tx (get-config 'ssbms-uart-tx-pin))
-    (if (or (< rx 0) (< tx 0) (= rx tx)) {
-        (dbg-warn "SSBMS UART: set distinct RX and TX pins")
-        (return nil)
-    })
-    ; Firmware uart-read/write have one global UART owner. NMEA uses that same
-    ; interface even on another port; u-blox on a different port is independent.
-    (if (and (= (get-config 'gnss-enabled) 1)
-             (or (= (get-config 'gnss-uart-num) SSBMS-UART)
-                 (= (get-config 'gnss-type) 1))) {
-        (dbg-warn "SSBMS UART: conflicts with GNSS configuration")
-        (return nil)
-    })
-    (if (not (ssbms-active)) (return nil))
+; Open the UART. t when it started; ssbms-uart-cleanup closes it.
+(defun ssbms-uart-start (rx tx) {
     (ssbms-alloc)
     (setq ssbms-transport-read ssbms-uart-read)
     (setq ssbms-uart-open (uart-start SSBMS-UART rx tx SSBMS-UART-BAUD))
-    (if (not ssbms-uart-open) (dbg-warn "SSBMS UART: start failed"))
-    (return ssbms-uart-open)
 })
 
 ; One request in flight. Accumulate fragmented reads, skip noise/bad CRCs and
@@ -40,7 +24,7 @@
     (var started (systime))
     (var used 0)
     (loopwhile (and (ssbms-active) (< (secs-since started) 0.3) (< used 256)) {
-        (setq used (+ used (uart-read ssbms-rx (min 64 (- 256 used)) used nil 0)))
+        (setq used (+ used (uart-read ssbms-rx (if (< used 192) 64 (- 256 used)) used nil 0)))
         (var offset (ext-ssbms-scan ssbms-rx used reg count))
         (if (and (>= offset 0) (ssbms-active)) {
             (bufcpy destination 0 ssbms-rx offset (+ 7 (* 2 count)))
@@ -56,16 +40,5 @@
     (setq ssbms-uart-open nil)
     (ssbms-cleanup)
 })
-
-(defun ssbms-uart-loop () {
-    (setq ssbms-source BMS-BACKEND-SSBMS-UART)
-    (if (ssbms-uart-init) {
-        (ssbms-begin)
-        (loopwhile (ssbms-active) (ssbms-cycle))
-    })
-})
-
-(bms-register BMS-BACKEND-SSBMS-UART ssbms-uart-loop (fn () nil) ssbms-uart-cleanup
-    (fn (command value) nil) (fn () 0))
 
 @const-end

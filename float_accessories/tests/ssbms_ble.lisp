@@ -196,7 +196,7 @@
 (expect (blec-cccd [0 0 0x29 0x02 0 0 0x10 0 0x80 0 0 0x80 0x5f 0x9b 0x34 0xfb]) t)
 (expect (blec-cccd [0x29 0x03]) nil)
 ; Role reporting and the UI fix: Server keeps Server, saved once to flash.
-(expect (express-ble-role) 1)
+(expect (blec-role) 1)
 (express-ble-enable-client)
 (expect lbm-role 3)
 (expect stores 1)

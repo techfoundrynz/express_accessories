@@ -11,3 +11,4 @@
 (read-eval-program ssbms)
 (read-eval-program ssbms-uart)
 (read-eval-program ssbms-ble)
+(read-eval-program ssbms-adapter)

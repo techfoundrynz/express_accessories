@@ -205,7 +205,7 @@
         "ble" (if pubmote-ble-paired 1 0)
         "ch" (if (> (conf-get 'wifi-mode) 0) (wifi-get-chan) -1))))
     (trap (dbg-line (list "gnss age" (gnss-age) "hdop" (gnss-hdop) (to-str (gnss-lat-lon))
-        "hum" (to-float hum) "sdlog" (if log-running 1 0))))
+        "hum" (to-float hum) "sdlog" (if sdlog-running 1 0))))
     (dbg-status)
 })
 
