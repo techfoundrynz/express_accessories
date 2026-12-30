@@ -63,6 +63,8 @@ jobs:
           done
           wait
       - uses: esp-rs/xtensa-toolchain@v1.7.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # Its GitHub requests soon hit the rate limit without one
         with:
           version: 1.95.0.0
           buildtargets: esp32,esp32s3
