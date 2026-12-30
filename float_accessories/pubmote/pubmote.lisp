@@ -258,6 +258,27 @@
 
 ; ---- Packet handling -----------------------------------------------------
 
+; The stick is time critical, so its packets are handled first, with only the
+; checks they need. True if data was one.
+(defun pubmote-handle-input (data is-ble)
+    (and (= (buflen data) 18)
+         (= (bufget-u8 data 1) PUBMOTE_CMD_SET_INPUT_STATE)
+         (= (bufget-i32 data 2 'little-endian) (pubmote-get-cfg 'pubmote-secret-code))
+         (= pubmote-pairing-state PUBMOTE_PAIR_IDLE)
+         {
+             (pubmote-reset-last-activity-time)
+             (if (and (not is-ble) (pubmote-should-lock-channel))
+                 (pubmote-lock-channel "ESP-NOW packet received"))
+             (if (not-eq pubmote-on-control nil)
+                 (pubmote-on-control
+                     (bufget-f32 data 6 'little-endian)
+                     (bufget-f32 data 10 'little-endian)
+                     (bufget-u8 data 14)
+                     (bufget-u8 data 15)
+                     (bufget-u8 data 16)))
+             t
+         }))
+
 (defun pubmote-process-packet (data is-ble) {
     (var cmd (bufget-u8 data 0))
 
@@ -287,27 +308,6 @@
             })
         })
 
-        ((= cmd PUBMOTE_CMD_SET_INPUT_STATE) {
-            (if (pubmote-log-tick 'rem-in 2.0) {
-                (pubmote-log PUBMOTE_LOG_DEBUG "rem input rx")
-            })
-            (if (!= (buflen data) 17)
-                (pubmote-log PUBMOTE_LOG_DEBUG (str-merge "rem bad input len " (str-from-n (buflen data) "%d"))))
-            (if (= (buflen data) 17) {
-                (pubmote-reset-last-activity-time)
-
-                (var jsy (bufget-f32 data 5 'little-endian))
-                (var jsx (bufget-f32 data 9 'little-endian))
-                (var bt-c (bufget-u8 data 13))
-                (var bt-z (bufget-u8 data 14))
-                (var is-rev (bufget-u8 data 15))
-
-                (if (not-eq pubmote-on-control nil) {
-                    (pubmote-on-control jsy jsx bt-c bt-z is-rev)
-                })
-            })
-        })
-
         (t {
             ; Gated: an unpaired remote nearby sends these at input rate and an ungated log floods the console.
             (if (and (not is-ble) (pubmote-log-on))
@@ -317,7 +317,8 @@
 })
 
 (defun pubmote-rx (src des data rssi) {
-    (if (and (pubmote-is-enabled) pubmote-wifi-enabled) {
+    (if (and (pubmote-is-enabled) pubmote-wifi-enabled
+             (not (and (eq pubmote-remote-mac src) (pubmote-handle-input data nil)))) {
         ; Verify and strip PUBMOTE_MAGIC
         (if (and (> (buflen data) 1) (= (bufget-u8 data 0) PUBMOTE_MAGIC)) {
             (bufcpy data 0 data 1 (-(buflen data) 1))
@@ -370,7 +371,7 @@
 })
 
 (defun pubmote-ble-rx (data) {
-    (if (pubmote-is-enabled) {
+    (if (and (pubmote-is-enabled) (not (pubmote-handle-input data t))) {
         ; Verify and strip PUBMOTE_MAGIC
         (if (and (> (buflen data) 1) (= (bufget-u8 data 0) PUBMOTE_MAGIC)) {
             (var payload-len (- (buflen data) 1))
