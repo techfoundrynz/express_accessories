@@ -936,6 +936,7 @@ Item {
     }
 
     Component.onCompleted: {
+        pageDevice = Utility.uuid2Str(VescIf.getLastFwRxParams().uuid, false)
         if (VescIf.getLastFwRxParams().hwTypeStr() !== "Custom Module") {
             VescIf.emitMessageDialog("Float Accessories", "Warning: It doesn't look like this is installed on a VESC Express.", false, false)
         }
@@ -948,7 +949,7 @@ Item {
     Timer {
         id: statusCheckTimer
         interval: 1000 // Check status every second
-        running: true
+        running: !installer
         repeat: true
         triggeredOnStart: true
         onTriggered: {
@@ -1797,6 +1798,405 @@ Item {
         }
     }
 
+    // ---- Updates ----
+    // Lists the releases on GitHub and installs one of them. Nothing is requested
+    // before the user opens the dialog.
+    readonly property string installedVersion: "{{VERSION}}"
+    readonly property string aboutMd: "{{ABOUT_MD}}"
+    readonly property string releasesUrl: "https://github.com/techfoundrynz/express_accessories/releases"
+    // The device this page was loaded from. Only this one is ever written to.
+    property string pageDevice: ""
+    // The package tells its chip only while it runs, so also ask the VESC Express itself
+    property string askedChip: ""
+    readonly property string updateChip: gpioTarget || askedChip
+    property var updateList: []
+    property var updatePick: null     // the chosen entry of updateList
+    property var updateData: null     // its package, once downloaded and checked
+    property string updateFormat: ""  // its settings format, "" if unknown
+    property string updateBusy: ""
+    property string updateError: ""
+    property var updateRequest: null
+    // Exists only during an install, see startUpdate
+    property QtObject installer: null
+
+    // Newest first
+    function compareVersions(a, b) {
+        var x = a.split("."), y = b.split(".")
+        for (var i = 0; i < 3; i++) {
+            if (Number(x[i]) !== Number(y[i])) return Number(y[i]) - Number(x[i])
+        }
+        return 0
+    }
+
+    // The package for the chip, as the universal one can be too large for the flash:
+    // then it installs but does not start. Releases from before there was one for each
+    // chip have only a universal one. They do not support the ESP32 and the ESP32-S31.
+    function choosePackage(assets, version, chip) {
+        if (!chip) return null
+        var names = {}, perChip = false
+        for (var i = 0; i < assets.length; i++) {
+            names[assets[i].name] = assets[i]
+            if (assets[i].name.indexOf("float_accessories_") === 0) perChip = true
+        }
+        if (perChip || chip === "esp32" || chip === "esp32s31")
+            return names["float_accessories_" + chip + "-" + version + ".vescpkg"] || null
+        return names["float_accessories-" + version + ".vescpkg"] || null
+    }
+
+    // The repository also releases other packages, under their own tag prefixes.
+    function parseReleases(text) {
+        var releases = JSON.parse(text), list = []
+        for (var i = 0; i < releases.length; i++) {
+            var tag = /^float_accessories-v(\d+\.\d+\.\d+)$/.exec(releases[i].tag_name)
+            if (!tag || releases[i].draft) continue
+            list.push({ version: tag[1], prerelease: !!releases[i].prerelease,
+                        date: String(releases[i].created_at).substring(0, 10),
+                        notes: String(releases[i].body || "").trim(), assets: releases[i].assets || [] })
+        }
+        return list.sort(function(a, b) { return compareVersions(a.version, b.version) })
+    }
+
+    function sha256(bytes) {
+        function fraction(x) { return ((x - Math.floor(x)) * 4294967296) | 0 }
+        var h = [], k = [], w = [], i, j
+        for (var n = 2; k.length < 64; n++) {
+            for (i = 2; i * i <= n && n % i; i++) {}
+            if (i * i <= n) continue
+            if (h.length < 8) h.push(fraction(Math.sqrt(n)))
+            k.push(fraction(Math.cbrt(n)))
+        }
+        var size = bytes.length, end = (Math.floor((size + 8) / 64) + 1) * 64
+        for (var at = 0; at < end; at += 64) {
+            for (i = 0; i < 16; i++) {
+                w[i] = 0
+                for (j = at + 4 * i; j < at + 4 * i + 4; j++)
+                    w[i] = (w[i] << 8) | (j < size ? bytes[j] : j === size ? 128 : 0)
+            }
+            if (at + 64 === end) w[15] = size * 8
+            var s = h.slice()
+            for (i = 0; i < 64; i++) {
+                if (i > 15) {
+                    var a = w[i - 15], b = w[i - 2]
+                    w[i] = (w[i - 16] + w[i - 7]
+                        + ((a >>> 7 | a << 25) ^ (a >>> 18 | a << 14) ^ (a >>> 3))
+                        + ((b >>> 17 | b << 15) ^ (b >>> 19 | b << 13) ^ (b >>> 10))) | 0
+                }
+                var e = s[4], c = s[0]
+                var t = (s[7] + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7))
+                    + ((e & s[5]) ^ (~e & s[6])) + k[i] + w[i]) | 0
+                var u = (((c >>> 2 | c << 30) ^ (c >>> 13 | c << 19) ^ (c >>> 22 | c << 10))
+                    + ((c & s[1]) ^ (c & s[2]) ^ (s[1] & s[2]))) | 0
+                s = [(t + u) | 0, c, s[1], s[2], (s[3] + t) | 0, e, s[5], s[6]]
+            }
+            for (i = 0; i < 8; i++) h[i] = (h[i] + s[i]) | 0
+        }
+        return h.map(function(x) { return ("0000000" + (x >>> 0).toString(16)).slice(-8) }).join("")
+    }
+
+    // Decompresses the start of zlib data as text, one character for each byte.
+    function inflateStart(bytes, limit) {
+        var at = 2, hold = 0, held = 0, out = []
+        function bits(count) {
+            while (held < count) {
+                if (at >= bytes.length) throw new Error("Package ends too early")
+                hold |= bytes[at++] << held
+                held += 8
+            }
+            var value = hold & ((1 << count) - 1)
+            hold >>>= count
+            held -= count
+            return value
+        }
+        // Codes in order of their length, and how many there are of each length
+        function codes(lengths) {
+            var count = [], symbols = []
+            for (var len = 1; len < 16; len++) {
+                var before = symbols.length
+                for (var i = 0; i < lengths.length; i++) if (lengths[i] === len) symbols.push(i)
+                count[len] = symbols.length - before
+            }
+            return { count: count, symbols: symbols }
+        }
+        function symbol(table) {
+            var code = 0, first = 0, index = 0
+            for (var len = 1; len < 16; len++) {
+                code |= bits(1)
+                var count = table.count[len]
+                if (code - first < count) return table.symbols[index + code - first]
+                index += count
+                first = (first + count) << 1
+                code <<= 1
+            }
+            throw new Error("Invalid package data")
+        }
+        function length(base, extra) { return base + bits(extra) }
+
+        var last = 0, lengths, i
+        while (!last && out.length < limit) {
+            last = bits(1)
+            var type = bits(2), literals, distances
+            if (type === 0) {
+                bits(held & 7)
+                var size = bits(16)
+                bits(16)
+                while (size-- && out.length < limit) out.push(bits(8))
+                continue
+            } else if (type === 1) {
+                lengths = []
+                for (i = 0; i < 288; i++) lengths.push(i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8)
+                literals = codes(lengths)
+                lengths = []
+                for (i = 0; i < 30; i++) lengths.push(5)
+                distances = codes(lengths)
+            } else if (type === 2) {
+                var nlit = bits(5) + 257, ndist = bits(5) + 1, ncode = bits(4) + 4
+                var order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+                lengths = []
+                for (i = 0; i < 19; i++) lengths[order[i]] = i < ncode ? bits(3) : 0
+                var table = codes(lengths)
+                lengths = []
+                while (lengths.length < nlit + ndist) {
+                    var s = symbol(table)
+                    if (s < 16) { lengths.push(s); continue }
+                    var value = s === 16 ? lengths[lengths.length - 1] : 0
+                    for (i = s === 16 ? length(3, 2) : s === 17 ? length(3, 3) : length(11, 7); i > 0; i--)
+                        lengths.push(value)
+                }
+                literals = codes(lengths.slice(0, nlit))
+                distances = codes(lengths.slice(nlit))
+            } else {
+                throw new Error("Invalid package data")
+            }
+            while (out.length < limit) {
+                var c = symbol(literals)
+                if (c < 256) { out.push(c); continue }
+                if (c === 256) break
+                // Length codes come in groups of 4 with the same number of extra bits, distances in groups of 2
+                c -= 257
+                var extra = c < 8 || c === 28 ? 0 : (c >> 2) - 1
+                var len = c === 28 ? 258 : c < 8 ? c + 3 : length(((4 + (c & 3)) << extra) + 3, extra)
+                var d = symbol(distances)
+                extra = d < 4 ? 0 : (d >> 1) - 1
+                var from = out.length - (d < 4 ? d + 1 : length(((2 + (d & 1)) << extra) + 1, extra))
+                if (from < 0) throw new Error("Invalid package data")
+                while (len--) out.push(out[from++])
+            }
+        }
+        return out.map(function(x) { return String.fromCharCode(x) }).join("")
+    }
+
+    // Two versions with the same format keep each other's settings. It is part of the
+    // build info since the first version that has this page.
+    function settingsFormat(version, about) {
+        var format = /Settings format: ([0-9a-f]{8})/.exec(about)
+        if (format) return format[1]
+        return ["4.3.0", "4.4.0", "4.4.1"].indexOf(version) >= 0 ? "cd643667" : ""
+    }
+
+    // Throws if the download is not the package that was chosen. VESC Tool also checks
+    // the checksum of the whole package before it erases anything.
+    function checkPackage(bytes, asset, version) {
+        if (bytes.length !== asset.size) throw new Error("The download is incomplete.")
+        var digest = /^sha256:([0-9a-f]{64})$/.exec(asset.digest || "")
+        if (digest && sha256(bytes) !== digest[1]) throw new Error("The download is damaged.")
+        var wrong = new Error("The file is not Float Accessories " + version + "."), start
+        try { start = inflateStart(bytes.subarray(4), 32768) } catch (e) { throw wrong }
+        var name = "VESC Packet\0name\0"
+        if (start.indexOf(name) !== 0 || start.substr(name.length + 4, 17) !== "Float Accessories") throw wrong
+        start = start.split("\0lispData\0")[0]
+        var stated = /Version:? (\d+\.\d+\.\d+)/.exec(start)
+        if (stated && stated[1] !== version) throw wrong
+        return settingsFormat(version, start)
+    }
+
+    function updateGet(url, type, done) {
+        var request = new XMLHttpRequest()
+        updateRequest = request
+        updateTimeout.restart()
+        request.onreadystatechange = function() {
+            if (request.readyState !== XMLHttpRequest.DONE || updateRequest !== request) return
+            stopUpdateRequest()
+            var status = request.status
+            if (status === 200) return done(request)
+            if (status === 0) {
+                updateError = "No connection to GitHub. Check the internet connection."
+                    + (Qt.platform.os === "android"
+                       ? " On Android, this also needs VESC Tool 8.00 from 28 December 2026 or newer." : "")
+            } else if (status === 429 || (status === 403 && request.getResponseHeader("x-ratelimit-remaining") === "0")) {
+                updateError = "GitHub allows only 60 requests an hour from one internet connection. Try again later."
+            } else {
+                updateError = "GitHub answered with error " + status + ". Try again later."
+            }
+        }
+        request.open("GET", url)
+        request.responseType = type
+        request.send()
+    }
+
+    function stopUpdateRequest() {
+        var request = updateRequest
+        updateRequest = null
+        updateBusy = ""
+        updateTimeout.stop()
+        if (request && request.readyState !== XMLHttpRequest.DONE) request.abort()
+    }
+
+    function loadReleases() {
+        updateError = ""
+        updateBusy = "Looking for versions…"
+        updateGet("https://api.github.com/repos/techfoundrynz/express_accessories/releases?per_page=100", "", function(request) {
+            try { updateList = parseReleases(request.responseText) } catch (e) { updateList = [] }
+            if (!updateList.length) updateError = "GitHub sent no list of versions. Try again later."
+        })
+    }
+
+    function downloadUpdate() {
+        var pick = updatePick, asset = choosePackage(pick.assets, pick.version, updateChip)
+        updateError = updateProblem()
+        if (updateError || !asset) return
+        updateBusy = "Downloading " + pick.version + "…"
+        updateGet(asset.browser_download_url, "arraybuffer", function(request) {
+            try {
+                updateFormat = checkPackage(new Uint8Array(request.response), asset, pick.version)
+                updateData = request.response
+            } catch (e) {
+                updateError = e.message + " Nothing was installed."
+            }
+        })
+    }
+
+    function askChip() {
+        if (!updateProblem()) mCommands.lispSendReplCmd("(str-merge \"fa-chip \" (sysinfo 'hw-target))")
+    }
+
+    function applyChip(message) {
+        var chip = /"fa-chip (\w+)"/.exec(message)
+        if (chip) askedChip = chip[1].toLowerCase()
+    }
+
+    // Why nothing can be installed now, or ""
+    function updateProblem() {
+        if (!VescIf.isPortConnected() || !VescIf.fwRx()) return "Not connected to the VESC Express."
+        var device = VescIf.getLastFwRxParams()
+        if (device.hwTypeStr() !== "Custom Module") return "The connected device is not a VESC Express."
+        if (!pageDevice || Utility.uuid2Str(device.uuid, false) !== pageDevice)
+            return "Another device is selected now. Open this page from the VESC Express again."
+        if (VescIf.isIgnoringCanChanges()) return "VESC Tool is busy. Try again in a moment."
+        if (!statusTimeout && gnssFix && gnssSpeed > 1.5) return "The vehicle is moving."
+        return ""
+    }
+
+    function updateWarning() {
+        var kept = updateFormat !== "" && updateFormat === settingsFormat(installedVersion, aboutMd)
+        // Older versions have no settings page in VESC Tool, so there is nothing to load a file with
+        var hasPage = compareVersions(updatePick.version, "4.0.0") <= 0
+        return (kept ? "Your settings and the pairing with the remote are kept."
+                : "All settings go back to the defaults, also the pairing with the remote."
+                  + (hasPage ? " To keep them, first save them in VESC Tool: open the settings page of Float Accessories"
+                     + " and choose Save XML. Load that file and write it after the install." : ""))
+            + "\n\nThe lights and the remote stop during the install. Over USB it takes about half a minute, and longer over Bluetooth."
+            + "\n\nDo not ride: the vehicle must stand still, with nobody on it. Leave its power on, stay close"
+            + " and keep VESC Tool open until it is done."
+            + (compareVersions(updatePick.version, "4.4.1") >= 0
+               ? "\n\nVersion " + updatePick.version + " has no Updates page. To change the version again, install a"
+                 + " package file from the releases page with VESC Tool." : "")
+    }
+
+    // VESC Tool waits inside installVescPackage and runs events meanwhile. If it closes
+    // this page then, for example because the connection is lost, a caller in this page
+    // would crash it. So the installer belongs to VescIf, and what it runs uses no id or
+    // property of this page.
+    function startUpdate() {
+        if (installer || !updateData) return
+        updateError = updateProblem()
+        if (updateError) return
+        var vesc = VescIf, util = Utility, commands = mCommands, data = updateData, device = pageDevice
+        var version = updatePick.version, releases = releasesUrl
+        var useCan = commands.getSendCan(), canId = commands.getCanSendId()
+        var lost = false, runner = null
+        try {
+            runner = Qt.createQmlObject('import QtQuick 2.12; import Vedder.vesc.codeloader 1.0; Timer { interval: 100;'
+                + ' property real progress: 0; property CodeLoader loader: CodeLoader {}'
+                + ' property Timer guard: Timer { interval: 20; repeat: true } }', vesc)
+        } catch (e) {
+            updateError = "This version of VESC Tool cannot install packages from here."
+            return
+        }
+
+        // VESC Tool sends each block to the device that is selected at that moment, which
+        // can be the motor controller. So select the Express again after every answer,
+        // before the next block. After a lost connection the rest goes to an unused CAN
+        // ID, as another device could be connected while VESC Tool still tries again.
+        function keepTarget() {
+            if (!vesc.isPortConnected()) lost = true
+            if (lost) {
+                runner.loader.abortDownloadUpload()
+                commands.setSendCan(true, 254)
+            } else if (commands.getSendCan() !== useCan || (useCan && commands.getCanSendId() !== canId)) {
+                commands.setSendCan(useCan, canId)
+            }
+        }
+        function showProgress(done, total) { runner.progress = total > 0 ? done / total : 0 }
+
+        function run() {
+            var found = false, ok = false
+            var answers = [commands.eraseQmluiResReceived, commands.writeQmluiResReceived, commands.lispEraseCodeRx,
+                           commands.lispWriteCodeRx, vesc.portConnectedChanged, runner.guard.triggered]
+            answers.forEach(function(answer) { answer.connect(keepTarget) })
+            // Newer versions of VESC Tool report the progress of the whole package
+            var progress = runner.loader.pkgInstallProgress || runner.loader.lispUploadProgress
+            progress.connect(showProgress)
+            runner.guard.start()
+            try {
+                runner.loader.setVesc(vesc)
+                keepTarget()
+                // Ask the device itself, as VESC Tool only knows who answered last
+                var now = util.getFwVersionBlocking(vesc)
+                keepTarget()
+                found = !lost && util.uuid2Str(now.uuid, false) === device
+                if (found) ok = runner.loader.installVescPackage(data) && !lost
+            } finally {
+                runner.guard.stop()
+                answers.forEach(function(answer) { answer.disconnect(keepTarget) })
+                progress.disconnect(showProgress)
+                // After a new connection the old CAN ID can be another device
+                commands.setSendCan(useCan && !lost, canId)
+                vesc.ignoreCanChange(false)
+                runner.destroy()
+            }
+            vesc.emitMessageDialog("Float Accessories", ok
+                ? "Version " + version + " is installed. The page loads again by itself. The first start can take a minute."
+                : found ? "Version " + version + " was not installed completely. Float Accessories may not work until you"
+                    + " install it again. Connect to the VESC Express. If this page still opens, use Updates again."
+                    + " If not, install a package file with VESC Tool. The files are on " + releases
+                : "Nothing was installed. The VESC Express did not answer, or another device is selected.", ok, false)
+        }
+        runner.triggered.connect(run)
+        installer = runner
+        // Also keeps VESC Tool from closing this page after a change of the CAN device
+        vesc.ignoreCanChange(true)
+        runner.start()
+    }
+
+    onInstallerChanged: if (!installer) updateDialog.close()
+
+    Timer {
+        interval: 1000
+        repeat: true
+        triggeredOnStart: true
+        running: updateDialog.visible && !updateChip && !installer
+        onTriggered: askChip()
+    }
+
+    Timer {
+        id: updateTimeout
+        interval: 60000
+        onTriggered: {
+            stopUpdateRequest()
+            updateError = "GitHub does not answer. Try again later."
+        }
+    }
+
     // About dialog, opened from the (i) button in the title bar (was a tab).
     Dialog {
         id: aboutDialog
@@ -1824,7 +2224,7 @@ Item {
 
             TextArea {
                 textFormat: Text.RichText
-                text: Utility.md2html("{{ABOUT_MD}}")
+                text: Utility.md2html(aboutMd)
                 wrapMode: Text.WordWrap
                 readOnly: true
                 color: Utility.getAppHexColor("lightText")
@@ -1840,6 +2240,182 @@ Item {
                 Layout.fillWidth: true
                 highlighted: true
                 onClicked: aboutDialog.close()
+            }
+        }
+    }
+
+    // Opened from the status popover, so also when the package does not start.
+    Dialog {
+        id: updateDialog
+        modal: true
+        focus: true
+        anchors.centerIn: parent
+        width: Math.min(container.width - 20, 400)
+        height: Math.min(container.height - 40, 520)
+        closePolicy: installer ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        background: Rectangle {
+            color: Utility.getAppHexColor("darkBackground")
+            radius: cardStyle.radius
+            border.color: Qt.rgba(1, 1, 1, 0.1)
+            border.width: 1
+        }
+
+        onAboutToShow: {
+            updateError = ""
+            if (!updateList.length) loadReleases()
+        }
+        onClosed: {
+            stopUpdateRequest()
+            updatePick = null
+            updateData = null
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 12
+
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: Utility.getAppHexColor("lightText")
+                font.pixelSize: 15
+                font.bold: true
+                text: installer ? "Installing " + updatePick.version
+                    : updateData ? "Install " + updatePick.version + " over " + installedVersion + "?"
+                    : "Installed: " + installedVersion
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: !updateData && updateList.length > 0
+                color: fieldLabelStyle.color
+                font.pixelSize: fieldLabelStyle.pixelSize
+                text: !updateList.length ? "" : !updateChip ? "Waiting for the VESC Express…"
+                    : compareVersions(updateList[0].version, installedVersion) < 0
+                    ? "Update available: " + updateList[0].version : "This is the newest version."
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: !updateData
+                enabled: !updateBusy
+                clip: true
+                model: updateList
+                ScrollBar.vertical: ScrollBar {}
+
+                delegate: ItemDelegate {
+                    readonly property bool usable: !!choosePackage(modelData.assets, modelData.version, updateChip)
+                    readonly property bool picked: !!updatePick && updatePick.version === modelData.version
+                    width: ListView.view.width
+                    padding: 10
+                    enabled: usable
+                    highlighted: picked
+                    onClicked: updatePick = modelData
+
+                    contentItem: ColumnLayout {
+                        spacing: 4
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                Layout.fillWidth: true
+                                color: Utility.getAppHexColor(usable ? "lightText" : "disabledText")
+                                font.pixelSize: 14
+                                font.bold: picked
+                                text: modelData.version + (modelData.version === installedVersion ? " (installed)" : "")
+                            }
+                            Text {
+                                color: fieldLabelStyle.color
+                                font.pixelSize: 12
+                                text: usable || !updateChip ? (modelData.prerelease ? "Pre-release, " : "") + modelData.date
+                                                            : "Not for " + updateChip.toUpperCase()
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            visible: picked && text !== ""
+                            wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
+                            maximumLineCount: 12
+                            elide: Text.ElideRight
+                            color: fieldLabelStyle.color
+                            font.pixelSize: 12
+                            text: modelData.notes
+                        }
+                    }
+                }
+            }
+
+            ScrollView {
+                id: updateConfirm
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: !!updateData
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                Text {
+                    width: updateConfirm.availableWidth
+                    wrapMode: Text.WordWrap
+                    color: Utility.getAppHexColor("lightText")
+                    font.pixelSize: 14
+                    text: !updateData ? "" : installer
+                        ? "Do not ride, switch off the power or close VESC Tool. Stay close to the vehicle. On a phone, keep the screen on."
+                        : updateWarning()
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: text !== ""
+                wrapMode: Text.WordWrap
+                color: updateError ? statusSummary.errColor : fieldLabelStyle.color
+                font.pixelSize: fieldLabelStyle.pixelSize
+                text: updateError || updateBusy
+            }
+
+            ProgressBar {
+                Layout.fillWidth: true
+                visible: !!installer || updateBusy !== ""
+                value: installer ? installer.progress : 0
+                indeterminate: visible && value === 0
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: !installer
+                spacing: 10
+
+                Button {
+                    Layout.fillWidth: true
+                    text: updateData ? "Back" : "Close"
+                    onClicked: {
+                        updateError = ""
+                        if (updateData) updateData = null
+                        else updateDialog.close()
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    visible: !updateData && updateError !== ""
+                    text: "Open GitHub"
+                    onClicked: Qt.openUrlExternally(releasesUrl)
+                }
+                Button {
+                    Layout.fillWidth: true
+                    highlighted: true
+                    visible: !!updateData || updateList.length > 0 || updateError !== ""
+                    enabled: !updateBusy && (!!updateData || !!updatePick || !updateList.length)
+                    text: updateData ? "Install now" : updateList.length ? "Install…" : "Try again"
+                    onClicked: {
+                        if (updateData) startUpdate()
+                        else if (updateList.length) downloadUpdate()
+                        else loadReleases()
+                    }
+                }
             }
         }
     }
@@ -2110,21 +2686,26 @@ Item {
                         // the pill alone. Styled explicitly rather than left
                         // to the ambient Button style, which renders almost
                         // invisibly against this popup's background.
-                        ItemDelegate {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 34
-                            padding: 0
+                        Repeater {
+                            model: [qsTr("About Float Accessories"), "Updates"]
 
-                            contentItem: Text {
-                                text: qsTr("About Float Accessories")
-                                color: Utility.getAppHexColor("lightText")
-                                verticalAlignment: Text.AlignVCenter
-                                font.pixelSize: 13
-                            }
+                            ItemDelegate {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 34
+                                padding: 0
 
-                            onClicked: {
-                                statusPopup.close()
-                                aboutDialog.open()
+                                contentItem: Text {
+                                    text: modelData
+                                    color: Utility.getAppHexColor("lightText")
+                                    verticalAlignment: Text.AlignVCenter
+                                    font.pixelSize: 13
+                                }
+
+                                onClicked: {
+                                    statusPopup.close()
+                                    if (index === 0) aboutDialog.open()
+                                    else updateDialog.open()
+                                }
                             }
                         }
                     }
@@ -5936,6 +6517,8 @@ Item {
     }
 
     function sendCode(str) {
+        // The package that would answer is being replaced
+        if (installer) return
         mCommands.sendCustomAppData(str + '\0')
     }
 
@@ -6104,6 +6687,7 @@ Item {
 
         function onLispPrintReceived(str) {
             applyBootLog(str)
+            applyChip(str)
         }
 
         function onCustomAppDataReceived(data) {

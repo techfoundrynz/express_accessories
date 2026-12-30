@@ -29,6 +29,12 @@ My Blog: <a href='https://sylerclayton.com'>https://sylerclayton.com</a>
   <li>Diagnostics card on the Config tab: per-area verbose logging plus a one-shot system report. The flag is held in RAM only, so it never persists and resets on reboot.</li>
 </ul>
 
+<H3>Updates</H3>
+
+To install another version, tap the status at the top right of the package page and choose Updates. The list comes from GitHub, and nothing is requested before you open it. Before the install, the page tells you whether that version keeps your settings.
+
+On Android, this needs VESC Tool 8.00 from 28 December 2026 or newer.
+
 <H3>Building</H3>
 
 - `make`: universal package (`float_accessories.vescpkg`) plus separate ESP32, C3, C6, S3 and S31 packages.
