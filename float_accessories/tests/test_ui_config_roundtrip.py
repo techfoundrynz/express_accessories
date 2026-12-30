@@ -1,7 +1,8 @@
-"""Round-trip preservation of all 111 config parameters, color helpers, and LED Try."""
+"""Round-trip preservation of all config parameters, color helpers, and LED Try."""
 import json
 from pathlib import Path
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -24,9 +25,9 @@ EXTRACTED_FUNCS = (
     "hsvToRgbInt",
     "formatRgbHex",
     "syncColorPicker",
-    "ledTrySelectedMode",
     "ledTryStateName",
-    "ledTryModeName",
+    "sceneName",
+    "copyRidingTo",
     "buildLedTryCmd",
     "sendLedTryNow",
     "scheduleLedTryUpdate",
@@ -110,8 +111,7 @@ def build_node_harness():
         "humidityEnabled", "gnssEnabled",
     ]
     widgets_combo = [
-        "bmsBackend", "ledMode", "ledModeIdle", "ledModeStatus", "ledModeStartup",
-        "ledModeButton", "ledModeFootpad", "ledColorTheme",
+        "bmsBackend", "ledModeStatus", "ledBrakeLightStyle",
         "ledStatusType", "ledStatusWhiteOutput", "ledStatusTiming", "ledStatusStripType",
         "ledFrontType", "ledFrontWhiteOutput", "ledFrontTiming", "ledFrontStripType", "ledFrontHighbeamMode",
         "ledRearType", "ledRearWhiteOutput", "ledRearTiming", "ledRearStripType", "ledRearHighbeamMode",
@@ -120,8 +120,8 @@ def build_node_harness():
         "integrationSelector", "bmsType", "cellType", "gnssType", "gnssBaudCombo",
     ]
     widgets_num = [
-        "ssbmsUartRxPin", "ssbmsUartTxPin", "ledEffectSpeedSlider",
-        "ledBrakeLightMinAmps", "idleTimeout", "idleTimeoutShutoff",
+        "ssbmsUartRxPin", "ssbmsUartTxPin", 
+        "ledBrakeLightMinAmps", "ledBrakeLightHardAmps", "idleTimeout", "idleTimeoutShutoff",
         "ledBrightnessSlider", "ledBrightnessHighbeamSlider", "ledBrightnessIdleSlider",
         "ledBrightnessStatusSlider", "ledStatusPin", "ledStatusNum",
         "ledFrontPin", "ledFrontNum", "ledRearPin", "ledRearNum",
@@ -154,7 +154,7 @@ def build_node_harness():
         "function showSaveToast() { toasts++; }",
         "let savedLedEnabled = false, hasUnsavedLedHardwareChanges = false;",
         "let statusTimeout = false;",
-        "let ledTryState = 0, ledTryActive = false, ledTrySecondsLeft = 0, ledTryLastSentMs = 0, ledTryPending = false;",
+        "let ledTryState = 0, ledTryActive = false, ledTryBrake = false, ledTrySecondsLeft = 0, ledTryLastSentMs = 0, ledTryPending = false;",
         "Object.defineProperty(globalThis, 'ledTryCanStart', { get() { return !statusTimeout && savedLedEnabled && !hasUnsavedLedHardwareChanges; } });",
         "Object.defineProperty(globalThis, 'ledTryDisabledReason', { get() {",
         "  return statusTimeout ? 'Connect to the board to try effects.'",
@@ -184,9 +184,11 @@ def build_node_harness():
         "  updateParamDouble(k, v) { store[k] = v; },",
         "  updateParamEnum(k, v) { store[k] = v; },",
         "};",
-        "const ledColorFrontPicker = { colorValue: 0xFFFFFF, hue: 0, sat: 0 };",
-        "const ledColorRearPicker = { colorValue: 0xFF0000, hue: 0, sat: 100 };",
-        "const ledEffectColorPicker = { colorValue: 0xFF0000, hue: 0, sat: 100 };",
+        "const light = () => ({ currentIndex: 0, colorValue: 0, hue: 0, sat: 0 });",
+        "const scene = suffix => ({ suffix, front: light(), rear: light(), speed: 0 });",
+        "const ledRiding = scene(''), ledIdle = scene('_idle'), ledStartup = scene('_startup');",
+        "const ledFootpad = light(), ledButton = light();",
+        "const ledScenes = [ledRiding, ledIdle, ledStartup];",
     ]
     for w in widgets_bool:
         lines.append(f"const {w} = {{ checked: false }};")
@@ -195,19 +197,13 @@ def build_node_harness():
             f"const {w} = {{ _idx: 0, editText: '', model: [], get currentIndex() {{ return this._idx; }},"
             f" set currentIndex(v) {{ this._idx = v; this.value = v; }}, value: 0 }};"
         )
-    lines.append(
-        "ledMode.model = ["
-        "{text:'White/Red',value:0},{text:'Battery Meter',value:1},{text:'Cyan/Magenta',value:2},"
-        "{text:'Blue/Green',value:3},{text:'Yellow/Green',value:4},{text:'Rainbow Chase',value:5},"
-        "{text:'Strobe',value:6},{text:'Rave',value:7},{text:'Mullet',value:8},"
-        "{text:'Knight Rider',value:9},{text:'Felony',value:10},{text:'Custom Colors',value:11}];"
-    )
     for w in widgets_num:
         lines.append(f"const {w} = {{ value: 0 }};")
     for s in slots:
         lines.append(f"const {s} = {{ text: '' }};")
 
     lines.append(extract_array_prop(QML, "readonly property var ledHardwareParamKeys: [", "ledHardwareParamKeys"))
+    lines.append(extract_array_prop(QML, "readonly property var ledPatterns: [", "ledPatterns"))
     lines.append(extract_array_prop(QML, "property var stripPresets: [", "stripPresets"))
     for name in EXTRACTED_FUNCS:
         lines.append(function(QML, name))
@@ -224,8 +220,7 @@ class UiConfigRoundtripTests(unittest.TestCase):
         result = subprocess.run([node, "-"], input=script.encode("utf-8"), capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode("utf-8", errors="replace"))
 
-    def test_load_save_preserves_all_111_params_defaults_extreme_and_random(self):
-        self.assertEqual(len(gen_conf.PARAMS), 111)
+    def test_load_save_preserves_all_params_defaults_extreme_and_random(self):
         rng = random.Random(20261231)
         datasets = [
             ("default", sample_config("default")),
@@ -238,7 +233,7 @@ class UiConfigRoundtripTests(unittest.TestCase):
         tricky["led_effect_speed"] = 113
         tricky["led_color_front"] = 0x408020  # darker green (V = 0.5)
         tricky["led_color_rear"] = 0x000000   # black (board displays as white, must not be rewritten)
-        tricky["led_effect_color"] = 0x123456 # arbitrary off-preset dark color
+        tricky["led_color_idle_rear"] = 0x123456 # arbitrary off-preset dark color
         tricky["led_brake_light_min_amps"] = -4.3
         tricky["log_rate"] = 12.75
         tricky["led_brightness"] = 0.333
@@ -262,7 +257,6 @@ for (const [label, initial] of datasets) {
     assert.equal(dirtyCount, 0, label + ': dirtyCount after load');
     writeConfigToParams();
     const keys = Object.keys(initial);
-    assert.equal(keys.length, 111, label + ': param count');
     for (const k of keys) {
         assert.deepStrictEqual(store[k], initial[k], label + ' drifted on ' + k + ': got ' + store[k] + ', want ' + initial[k]);
     }
@@ -313,19 +307,31 @@ assert.equal(darkHsv.s, 75);
             ("soc_type", "voltageCurveSoc.checked = true; floatPkgSoc.checked = false; markDirty('soc_type', 1);", 1),
             ("cell_type", "cellType.currentIndex = 4; markDirty('cell_type', 4);", 4),
             # Lights Effects, Custom Colors & Behavior
-            ("led_mode", "ledMode.currentIndex = 11; markDirty('led_mode', 11);", 11),
-            ("led_mode_idle", "ledModeIdle.currentIndex = 7; markDirty('led_mode_idle', 7);", 7),
-            ("led_mode_startup", "ledModeStartup.currentIndex = 5; markDirty('led_mode_startup', 5);", 5),
+            ("led_mode", "ledRiding.front.currentIndex = 3; markDirty('led_mode', 3);", 3),
+            ("led_mode_rear", "ledRiding.rear.currentIndex = 12; markDirty('led_mode_rear', 12);", 12),
+            ("led_color_front", "ledRiding.front.colorValue = 65535; markDirty('led_color_front', 65535);", 65535),
+            ("led_color_rear", "ledRiding.rear.colorValue = 16738816; markDirty('led_color_rear', 16738816);", 16738816),
+            ("led_effect_speed", "ledRiding.speed = 145; markDirty('led_effect_speed', 145);", 145),
+            ("led_mode_idle", "ledIdle.front.currentIndex = 3; markDirty('led_mode_idle', 3);", 3),
+            ("led_mode_idle_rear", "ledIdle.rear.currentIndex = 12; markDirty('led_mode_idle_rear', 12);", 12),
+            ("led_color_idle_front", "ledIdle.front.colorValue = 65535; markDirty('led_color_idle_front', 65535);", 65535),
+            ("led_color_idle_rear", "ledIdle.rear.colorValue = 16738816; markDirty('led_color_idle_rear', 16738816);", 16738816),
+            ("led_effect_speed_idle", "ledIdle.speed = 145; markDirty('led_effect_speed_idle', 145);", 145),
+            ("led_mode_startup", "ledStartup.front.currentIndex = 3; markDirty('led_mode_startup', 3);", 3),
+            ("led_mode_startup_rear", "ledStartup.rear.currentIndex = 12; markDirty('led_mode_startup_rear', 12);", 12),
+            ("led_color_startup_front", "ledStartup.front.colorValue = 65535; markDirty('led_color_startup_front', 65535);", 65535),
+            ("led_color_startup_rear", "ledStartup.rear.colorValue = 16738816; markDirty('led_color_startup_rear', 16738816);", 16738816),
+            ("led_effect_speed_startup", "ledStartup.speed = 145; markDirty('led_effect_speed_startup', 145);", 145),
+            ("led_mode_footpad", "ledFootpad.currentIndex = 2; markDirty('led_mode_footpad', 2);", 2),
+            ("led_color_footpad", "ledFootpad.colorValue = 255; markDirty('led_color_footpad', 255);", 255),
+            ("led_mode_button", "ledButton.currentIndex = 1; markDirty('led_mode_button', 1);", 1),
+            ("led_color_button", "ledButton.colorValue = 255; markDirty('led_color_button', 255);", 255),
             ("led_mode_status", "ledModeStatus.currentIndex = 1; markDirty('led_mode_status', 1);", 1),
-            ("led_mode_button", "ledModeButton.currentIndex = 1; markDirty('led_mode_button', 1);", 1),
-            ("led_effect_speed", "ledEffectSpeedSlider.value = 145; markDirty('led_effect_speed', 145);", 145),
-            ("led_color_theme", "ledColorTheme.currentIndex = 6; markDirty('led_color_theme', 6);", 6),
-            ("led_color_front", "ledColorFrontPicker.colorValue = 0x00FFFF; markDirty('led_color_front', 0x00FFFF);", 0x00FFFF),
-            ("led_color_rear", "ledColorRearPicker.colorValue = 0xFF6A00; markDirty('led_color_rear', 0xFF6A00);", 0xFF6A00),
-            ("led_effect_color", "ledEffectColorPicker.colorValue = 0x0040FF; markDirty('led_effect_color', 0x0040FF);", 0x0040FF),
             ("led_max_brightness", "ledMaxBrightnessSlider.value = 0.72; markDirty('led_max_brightness', 0.72);", 0.72),
             ("led_dim_on_highbeam_ratio", "ledDimOnHighbeamRatioSlider.value = 0.35; markDirty('led_dim_on_highbeam_ratio', 0.35);", 0.35),
             ("led_brake_light_enabled", "ledBrakeLightEnabled.checked = false; markDirty('led_brake_light_enabled', false);", False),
+            ("led_brake_light_style", "ledBrakeLightStyle.currentIndex = 3; markDirty('led_brake_light_style', 3);", 3),
+            ("led_brake_light_hard_amps", "ledBrakeLightHardAmps.value = -40; markDirty('led_brake_light_hard_amps', -40);", -40),
             ("led_brake_light_min_amps", "ledBrakeLightMinAmps.value = -8.5; markDirty('led_brake_light_min_amps', -8.5);", -8.5),
             ("led_mall_grab_enabled", "ledMallGrabEnabled.checked = false; markDirty('led_mall_grab_enabled', false);", False),
             ("led_show_battery_charging", "ledShowBatteryCharging.checked = false; markDirty('led_show_battery_charging', false);", False),
@@ -436,14 +442,10 @@ for (const k of Object.keys(base)) {
     def test_led_try_command_throttle_stop_timeout_disconnect_and_gating(self):
         base = sample_config("default")
         base["led_enabled"] = True
-        base["led_mode"] = 11
+        base["led_mode"] = 0
+        base["led_mode_rear"] = 7
         base["led_mode_idle"] = 9
-        base["led_mode_startup"] = 5
-        base["led_effect_speed"] = 100
-        base["led_color_theme"] = 0
-        base["led_color_front"] = 0xFFFFFF
-        base["led_color_rear"] = 0xFF0000
-        base["led_effect_color"] = 0xFF0000
+        base["led_mode_idle_rear"] = 9
 
         script = build_node_harness() + f"const base = {json.dumps(base)};\n" + """
 const PFX = String.fromCharCode(102) + String.fromCharCode(1);
@@ -451,12 +453,12 @@ store = Object.assign({}, base);
 applyConfigFromParams();
 const snapBefore = Object.assign({}, store);
 
-// 1. Exact decimal command format for Riding (mode 11)
+// 1. Exact decimal command format for Riding
 ledTryState = 0;
 assert.equal(ledTryCanStart, true);
 assert.equal(sendLedTryNow(), true);
 assert.equal(sentCodes.length, 1);
-assert.equal(sentCodes[0], PFX + '(led-try 11 100 0 16777215 16711680 16711680)');
+assert.equal(sentCodes[0], PFX + '(led-try 0 16777215 7 16711680 100 0 5 16777215 5 16777215 0)');
 assert.equal(ledTryActive, true);
 assert.equal(ledTrySecondsLeft, 10);
 assert.equal(dirtyCount, 0, 'Try must never mark settings dirty');
@@ -468,36 +470,39 @@ ledTryCountdownTimer.tick();
 assert.equal(ledTrySecondsLeft, 8);
 
 fakeNow += 50; // within 200ms window
-ledEffectSpeedSlider.value = 135;
+assert.equal(sceneName(ledScenes[0]), 'Solid / Rave');
+ledRiding.speed = 135;
 scheduleLedTryUpdate();
 assert.equal(sentCodes.length, 1, 'throttled inside 200ms');
 assert.equal(ledTryThrottleTimer.running, true);
 assert.equal(ledTryThrottleTimer.interval, 150);
 
-fakeNow += 60; // still within 200ms window, update front color & theme
-ledColorTheme.currentIndex = 4;
-ledColorFrontPicker.colorValue = 0x00FFFF; // 65535
+fakeNow += 60; // still within 200ms window, update front color
+ledRiding.front.colorValue = 0x00FFFF; // 65535
 scheduleLedTryUpdate();
 assert.equal(sentCodes.length, 1, 'still throttled inside 200ms');
 
 fakeNow += 90; // 200ms elapsed -> timer fires trailing flush with latest values
 ledTryThrottleTimer.fire();
 assert.equal(sentCodes.length, 2);
-assert.equal(sentCodes[1], PFX + '(led-try 11 135 4 65535 16711680 16711680)');
+assert.equal(sentCodes[1], PFX + '(led-try 0 65535 7 16711680 135 0 5 16777215 5 16777215 0)');
 assert.equal(ledTrySecondsLeft, 10, 'resend resets 10s countdown');
 
 // 3. Switch to Idle state (Knight Rider = 9) after >= 200ms sends immediately
 fakeNow += 250;
 ledTryState = 1;
-ledEffectColorPicker.colorValue = 0x0040FF; // 16639
+assert.equal(sceneName(ledScenes[1]), 'Knight Rider');
+ledIdle.front.colorValue = 0x0040FF; // 16639
 scheduleLedTryUpdate();
 assert.equal(sentCodes.length, 3);
-assert.equal(sentCodes[2], PFX + '(led-try 9 135 4 65535 16711680 16639)');
+assert.equal(sentCodes[2], PFX + '(led-try 9 16639 9 16711680 100 0 5 16777215 5 16777215 0)');
+ledTryBrake = true; ledBrakeLightStyle.currentIndex = 2;
+assert.equal(buildLedTryCmd(), '(led-try 0 65535 7 16711680 135 1 5 16777215 5 16777215 2)');
 
 // 4. Stop sends exact stop command and clears active state
 stopLedTry(true);
 assert.equal(sentCodes.length, 4);
-assert.equal(sentCodes[3], PFX + '(led-try -1 0 0 0 0 0)');
+assert.equal(sentCodes[3], PFX + '(led-try -1 0 0 0 0 0 0 0 0 0 0)');
 assert.equal(ledTryActive, false);
 assert.equal(ledTrySecondsLeft, 0);
 
@@ -552,12 +557,31 @@ assert.equal(ledTryDisabledReason, 'Save first to try');
         self.assertIn("Component.onDestruction", QML)
         self.assertIn("if (ledTryActive) stopLedTry(true)", QML)
 
+    def test_copy_from_riding(self):
+        self.run_node(build_node_harness() + f"const base = {json.dumps(sample_config('default'))};\n" + """
+store = Object.assign({}, base, { led_mode: 3, led_mode_rear: 9, led_color_front: 0x123456, led_color_rear: 255,
+                                  led_effect_speed: 60 });
+applyConfigFromParams();
+copyRidingTo(ledIdle);
+const before = Object.assign({}, store);
+writeConfigToParams();
+assert.deepStrictEqual(store, Object.assign(before, { led_mode_idle: 3, led_mode_idle_rear: 9, led_color_idle_front: 0x123456,
+    led_color_idle_rear: 255, led_effect_speed_idle: 60 }));
+assert.equal(dirtyCount, 5);
+""")
+
+    def test_page_lists_the_patterns_of_the_board(self):
+        lights = (ROOT / "fa_led/src/lights.rs").read_text(encoding="utf-8")
+        count = int(re.search(r"PATTERNS: \[Show; (\d+)\]", lights)[1])
+        self.assertEqual(len(gen_conf.LED_PATTERNS), count)
+        self.run_node(build_node_harness() + f"assert.equal(ledPatterns.length, {count});")
+
     def test_save_counts_only_when_the_board_confirms_it(self):
         self.run_node(build_node_harness() + f"const base = {json.dumps(sample_config('default'))};\n" + """
-store = Object.assign({}, base, { led_effect_speed: 100, led_color_theme: 0 });
+store = Object.assign({}, base, { led_effect_speed: 100, led_mode_status: 0 });
 applyConfigFromParams();
-ledEffectSpeedSlider.value = 50; markDirty('led_effect_speed', 50);
-ledColorTheme.currentIndex = 2; markDirty('led_color_theme', 2);
+ledRiding.speed = 50; markDirty('led_effect_speed', 50);
+ledModeStatus.currentIndex = 1; markDirty('led_mode_status', 1);
 
 // No answer: nothing is lost and nothing counts as saved
 performSaveConfig();
@@ -570,10 +594,10 @@ assert.deepEqual([toasts, dirtyCount], [0, 2]);
 // Confirmed; set back to the old value meanwhile, which is a new change
 performSaveConfig();
 assert.equal(store.led_effect_speed, 50);
-ledEffectSpeedSlider.value = 100; markDirty('led_effect_speed', 100);
+ledRiding.speed = 100; markDirty('led_effect_speed', 100);
 configSaveConfirmed();
 assert.deepEqual([toasts, dirtyCount, saveTimeoutTimer.running], [1, 1, false]);
-assert.deepEqual([loadedParams.led_effect_speed, loadedParams.led_color_theme], [50, 2]);
+assert.deepEqual([loadedParams.led_effect_speed, loadedParams.led_mode_status], [50, 1]);
 performSaveConfig();
 configSaveConfirmed();
 assert.deepEqual([store.led_effect_speed, dirtyCount], [100, 0]);

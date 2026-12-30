@@ -1193,6 +1193,87 @@ Item {
         }
     }
 
+    // What one light shows: a pattern, and its color if it has one
+    component FaLight: ColumnLayout {
+        id: lightRoot
+        property string label: ""
+        property string patternKey: ""
+        property string colorKey: ""
+        property alias currentIndex: lightPattern.currentIndex
+        property alias colorValue: lightColor.colorValue
+        property alias hue: lightColor.hue
+        property alias sat: lightColor.sat
+
+        Layout.fillWidth: true
+        spacing: 5
+
+        Text { text: lightRoot.label; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
+        FaComboBox {
+            id: lightPattern
+            model: container.ledPatterns
+            onActivated: {
+                container.markDirty(lightRoot.patternKey, currentIndex)
+                if (currentIndex === 4) { // Fire starts out orange
+                    container.syncColorPicker(lightRoot, 0xFF4800)
+                    container.markDirty(lightRoot.colorKey, lightRoot.colorValue)
+                }
+                container.scheduleLedTryUpdate()
+            }
+        }
+        FaColorPicker {
+            id: lightColor
+            visible: container.patternHasColor(lightPattern.currentIndex)
+            label: "Color"
+            onUserChanged: function(c) {
+                container.markDirty(lightRoot.colorKey, c)
+                container.scheduleLedTryUpdate()
+            }
+        }
+    }
+
+    // The lights and speed while riding, idle or starting up
+    component FaScene: ColumnLayout {
+        id: sceneRoot
+        property string suffix: "" // Of the setting names
+        property alias front: sceneFront
+        property alias rear: sceneRear
+        property alias speed: sceneSpeed.value
+
+        Layout.fillWidth: true
+        spacing: 12
+
+        FaLight {
+            id: sceneFront
+            label: "Front"
+            patternKey: "led_mode" + sceneRoot.suffix
+            colorKey: "led_color" + sceneRoot.suffix + "_front"
+        }
+        Rectangle { Layout.fillWidth: true; height: 1; color: theme.divider }
+        FaLight {
+            id: sceneRear
+            label: "Rear"
+            patternKey: "led_mode" + sceneRoot.suffix + "_rear"
+            colorKey: "led_color" + sceneRoot.suffix + "_rear"
+        }
+        Rectangle {
+            Layout.fillWidth: true; height: 1; color: theme.divider
+            visible: sceneSpeed.visible
+        }
+        FaSlider {
+            id: sceneSpeed
+            visible: container.sceneShows(sceneRoot, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+            label: "Effect speed"
+            from: 25; to: 200; stepSize: 5; value: 100
+            formatValue: function(v) { return Math.round(v) + "%" }
+            onUserMoved: function(v) { changed(v) }
+            onUserReleased: function(v) { changed(v) }
+            function changed(v) {
+                container.markDirty("led_effect_speed" + sceneRoot.suffix, Math.round(v))
+                container.scheduleLedTryUpdate()
+            }
+        }
+    }
+
     // ---- Core Application State ----
     readonly property int bmsFaultBits: bmsStatusTemp >= 0 ? (bmsStatusTemp & 0x0F) : 0
     readonly property string bmsStatusBadgeText: {
@@ -1343,6 +1424,7 @@ Item {
     // ---- LED Effect Try Preview (10s live preview on board without saving) ----
     property int ledTryState: 0       // 0 Riding, 1 Idle, 2 Startup
     property bool ledTryActive: false
+    property bool ledTryBrake: false  // Riding, with the brake light now and then
     property int ledTrySecondsLeft: 0
     property double ledTryLastSentMs: 0
     property bool ledTryPending: false
@@ -1352,30 +1434,55 @@ Item {
         : hasUnsavedLedHardwareChanges ? "Save first to try"
         : !savedLedEnabled ? "Enable LEDs in Settings and save to try." : ""
 
-    function ledTrySelectedMode() {
-        if (ledTryState === 1) return ledModeIdle.currentIndex
-        if (ledTryState === 2) return ledModeStartup.currentIndex
-        return ledMode.currentIndex
+    // By number, as in conf/gen_conf.py
+    readonly property var ledPatterns: ["Solid", "Battery Meter", "Comet", "Waves", "Fire", "Rainbow Chase", "Strobe",
+                                        "Rave", "Sparkle", "Knight Rider", "Felony", "Color Wipe", "Heartbeat"]
+    readonly property var ledScenes: [ledRiding, ledIdle, ledStartup]
+
+    function patternHasColor(pattern) {
+        return [0, 2, 3, 4, 6, 8, 9, 11, 12].indexOf(pattern) >= 0
+    }
+
+    // The footpad strip and the button follow the speed of the scene
+    function otherLightsShow(patterns) {
+        return (ledFootpadStripType.currentIndex > 0 && patterns.indexOf(ledFootpad.currentIndex) >= 0)
+            || (ledButtonStripType.currentIndex > 0 && patterns.indexOf(ledButton.currentIndex) >= 0)
+    }
+
+    function sceneShows(scene, patterns) {
+        return patterns.indexOf(scene.front.currentIndex) >= 0 || patterns.indexOf(scene.rear.currentIndex) >= 0
+            || otherLightsShow(patterns)
+    }
+
+    function sceneName(scene) {
+        var front = ledPatterns[scene.front.currentIndex] || "", rear = ledPatterns[scene.rear.currentIndex] || ""
+        return front === rear ? front : front + " / " + rear
+    }
+
+    function copyRidingTo(scene) {
+        for (const [to, from, key] of [[scene.front, ledRiding.front, "_front"], [scene.rear, ledRiding.rear, "_rear"]]) {
+            to.currentIndex = from.currentIndex
+            syncColorPicker(to, from.colorValue)
+            markDirty("led_mode" + scene.suffix + (key === "_rear" ? key : ""), to.currentIndex)
+            markDirty("led_color" + scene.suffix + key, to.colorValue)
+        }
+        scene.speed = ledRiding.speed
+        markDirty("led_effect_speed" + scene.suffix, Math.round(scene.speed))
+        scheduleLedTryUpdate()
     }
 
     function ledTryStateName() {
         return ledTryState === 1 ? "Idle" : ledTryState === 2 ? "Startup" : "Riding"
     }
 
-    function ledTryModeName() {
-        var idx = ledTrySelectedMode()
-        if (idx >= 0 && idx < ledMode.model.length) return ledMode.model[idx].text
-        return ""
-    }
-
     function buildLedTryCmd() {
-        var mode = Math.round(ledTrySelectedMode())
-        var speed = Math.round(ledEffectSpeedSlider.value)
-        var colTheme = Math.round(ledColorTheme.currentIndex)
-        var front = ((Math.round(ledColorFrontPicker.colorValue) >>> 0) & 0xFFFFFF)
-        var rear = ((Math.round(ledColorRearPicker.colorValue) >>> 0) & 0xFFFFFF)
-        var eff = ((Math.round(ledEffectColorPicker.colorValue) >>> 0) & 0xFFFFFF)
-        return "(led-try " + mode + " " + speed + " " + colTheme + " " + front + " " + rear + " " + eff + ")"
+        var scene = ledTryBrake ? ledRiding : ledScenes[ledTryState]
+        var values = []
+        for (const light of [scene.front, scene.rear]) values.push(light.currentIndex, light.colorValue)
+        values.push(scene.speed, ledTryBrake ? 1 : 0)
+        for (const light of [ledFootpad, ledButton]) values.push(light.currentIndex, light.colorValue)
+        values.push(ledBrakeLightStyle.currentIndex)
+        return "(led-try " + values.map(v => Math.round(v)).join(" ") + ")"
     }
 
     function sendLedTryNow() {
@@ -1412,7 +1519,7 @@ Item {
         ledTryThrottleTimer.stop()
         ledTryCountdownTimer.stop()
         if (sendStopCmd && wasActive && !statusTimeout) {
-            sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(led-try -1 0 0 0 0 0)")
+            sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(led-try -1 0 0 0 0 0 0 0 0 0 0)")
         }
     }
 
@@ -2007,23 +2114,23 @@ Item {
             pubmoteEnabled.checked = rBool("pubmote_enabled")
             ledOn.checked = rBool("led_on")
             ledHighbeamOn.checked = rBool("led_highbeam_on")
-            ledMode.currentIndex = rEnum("led_mode")
-            ledModeIdle.currentIndex = rEnum("led_mode_idle")
+            for (const scene of ledScenes) {
+                scene.front.currentIndex = rEnum("led_mode" + scene.suffix)
+                scene.rear.currentIndex = rEnum("led_mode" + scene.suffix + "_rear")
+                syncColorPicker(scene.front, rInt("led_color" + scene.suffix + "_front"))
+                syncColorPicker(scene.rear, rInt("led_color" + scene.suffix + "_rear"))
+                scene.speed = rInt("led_effect_speed" + scene.suffix)
+            }
+            ledFootpad.currentIndex = rEnum("led_mode_footpad")
+            syncColorPicker(ledFootpad, rInt("led_color_footpad"))
+            ledButton.currentIndex = rEnum("led_mode_button")
+            syncColorPicker(ledButton, rInt("led_color_button"))
             ledModeStatus.currentIndex = rEnum("led_mode_status")
-            ledModeStartup.currentIndex = rEnum("led_mode_startup")
-            ledModeButton.currentIndex = rEnum("led_mode_button")
-            ledModeFootpad.currentIndex = rEnum("led_mode_footpad")
-            ledEffectSpeedSlider.value = rInt("led_effect_speed")
-            ledColorTheme.currentIndex = rEnum("led_color_theme")
-            var cFront = mCustomConf.hasParam("led_color_front") ? rInt("led_color_front") : 0xFFFFFF
-            var cRear = mCustomConf.hasParam("led_color_rear") ? rInt("led_color_rear") : 0xFF0000
-            var cEffect = mCustomConf.hasParam("led_effect_color") ? rInt("led_effect_color") : 0xFF0000
-            syncColorPicker(ledColorFrontPicker, cFront)
-            syncColorPicker(ledColorRearPicker, cRear)
-            syncColorPicker(ledEffectColorPicker, cEffect)
             ledMallGrabEnabled.checked = rBool("led_mall_grab_enabled")
             ledBrakeLightEnabled.checked = rBool("led_brake_light_enabled")
             ledBrakeLightMinAmps.value = rDbl("led_brake_light_min_amps")
+            ledBrakeLightStyle.currentIndex = rEnum("led_brake_light_style")
+            ledBrakeLightHardAmps.value = rDbl("led_brake_light_hard_amps")
             idleTimeout.value = rInt("idle_timeout")
             idleTimeoutShutoff.value = rInt("idle_timeout_shutoff")
             ledBrightnessSlider.value = rDbl("led_brightness")
@@ -3930,11 +4037,13 @@ Item {
                             Rectangle { Layout.fillWidth: true; Layout.topMargin: 2; height: 1; color: theme.divider }
 
                             Repeater {
-                                model: ["Updates…", qsTr("About Float Accessories")]
+                                model: ["Updates…", "Test Mode…", qsTr("About Float Accessories")]
                                 ItemDelegate {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 42
                                     padding: 0
+                                    enabled: index !== 1 || !statusTimeout
+                                    opacity: enabled ? 1 : 0.45
                                     background: Rectangle {
                                         radius: 8
                                         color: parent.down || parent.hovered ? theme.surface2 : "transparent"
@@ -3950,6 +4059,7 @@ Item {
                                     onClicked: {
                                         statusPopup.close()
                                         if (index === 0) updateDialog.open()
+                                        else if (index === 1) simPopup.open()
                                         else aboutDialog.open()
                                     }
                                 }
@@ -4298,7 +4408,7 @@ Item {
                                         wrapMode: Text.WordWrap
                                         color: theme.textSecondary
                                         font.pixelSize: 12
-                                        text: "Riding: " + ledMode.displayText + " · Idle: " + ledModeIdle.displayText
+                                        text: "Riding: " + sceneName(ledRiding) + " · Idle: " + sceneName(ledIdle)
                                     }
 
                                     FaButton {
@@ -4520,146 +4630,7 @@ Item {
 
                                 FaCard {
                                     title: "Patterns"
-                                    subtitle: "Choose the front and rear pattern for each state"
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true; spacing: 5
-                                        Text { text: "Riding"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
-                                        FaComboBox {
-                                            id: ledMode
-                                            model: [
-                                                {text: "White/Red", value: 0},
-                                                {text: "Battery Meter", value: 1},
-                                                {text: "Cyan/Magenta", value: 2},
-                                                {text: "Blue/Green", value: 3},
-                                                {text: "Yellow/Green", value: 4},
-                                                {text: "Rainbow Chase", value: 5},
-                                                {text: "Strobe", value: 6},
-                                                {text: "Rave", value: 7},
-                                                {text: "Mullet", value: 8},
-                                                {text: "Knight Rider", value: 9},
-                                                {text: "Felony", value: 10},
-                                                {text: "Custom Colors", value: 11}
-                                            ]
-                                            textRole: "text"
-                                            valueRole: "value"
-                                            property int value: 0
-                                            onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex < model.length) value = model[currentIndex].value
-                                            onActivated: {
-                                                markDirty("led_mode", currentIndex)
-                                                ledTryState = 0
-                                                scheduleLedTryUpdate()
-                                            }
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true; spacing: 5
-                                        Text { text: "Idle"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
-                                        FaComboBox {
-                                            id: ledModeIdle
-                                            model: ledMode.model
-                                            textRole: "text"
-                                            valueRole: "value"
-                                            property int value: 5
-                                            onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex < model.length) value = model[currentIndex].value
-                                            onActivated: {
-                                                markDirty("led_mode_idle", currentIndex)
-                                                ledTryState = 1
-                                                scheduleLedTryUpdate()
-                                            }
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true; spacing: 5
-                                        Text { text: "Startup"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
-                                        FaComboBox {
-                                            id: ledModeStartup
-                                            model: ledMode.model
-                                            textRole: "text"
-                                            valueRole: "value"
-                                            property int value: 9
-                                            onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex < model.length) value = model[currentIndex].value
-                                            onActivated: {
-                                                markDirty("led_mode_startup", currentIndex)
-                                                ledTryState = 2
-                                                scheduleLedTryUpdate()
-                                            }
-                                        }
-                                    }
-
-                                    // Other Strips patterns (only shown for strips actually added)
-                                    Rectangle {
-                                        Layout.fillWidth: true; height: 1; color: theme.divider
-                                        visible: ledStatusStripType.currentValue > 0 || ledButtonStripType.currentValue > 0 || ledFootpadStripType.currentValue > 0
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true; spacing: 5
-                                        visible: ledStatusStripType.currentValue > 0
-                                        Text { text: "Status bar footpad side"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
-                                        FaComboBox {
-                                            id: ledModeStatus
-                                            model: [
-                                                {text: "Standard (Left / Right)", value: 0},
-                                                {text: "Swapped (ADC1 / ADC2)", value: 1}
-                                            ]
-                                            textRole: "text"
-                                            valueRole: "value"
-                                            property int value: 0
-                                            onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex < model.length) value = model[currentIndex].value
-                                            onActivated: markDirty("led_mode_status", currentIndex)
-                                        }
-                                        Text {
-                                            Layout.fillWidth: true; wrapMode: Text.WordWrap
-                                            color: theme.textSecondary; font.pixelSize: 12
-                                            text: "Shows battery gauge at rest, blue footpad sensors, and duty bar at speed. Pick Swapped if mounted upside-down."
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true; spacing: 5
-                                        visible: ledButtonStripType.currentValue > 0
-                                        Text { text: "Button LED"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
-                                        FaComboBox {
-                                            id: ledModeButton
-                                            model: [
-                                                {text: "Rainbow Chase", value: 0},
-                                                {text: "Battery Meter", value: 1}
-                                            ]
-                                            textRole: "text"
-                                            valueRole: "value"
-                                            property int value: 0
-                                            onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex < model.length) value = model[currentIndex].value
-                                            onActivated: markDirty("led_mode_button", currentIndex)
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true; spacing: 5
-                                        visible: ledFootpadStripType.currentValue > 0
-                                        Text { text: "Footpad strip"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
-                                        FaComboBox {
-                                            id: ledModeFootpad
-                                            model: [
-                                                {text: "Rainbow Chase", value: 0}
-                                            ]
-                                            textRole: "text"
-                                            valueRole: "value"
-                                            property int value: 0
-                                            onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex < model.length) value = model[currentIndex].value
-                                            onActivated: markDirty("led_mode_footpad", currentIndex)
-                                        }
-                                    }
-                                }
-
-                                // Live Try on Board (10s preview without saving)
-                                FaCard {
-                                    id: ledTryCard
-                                    title: "Try on Board"
-                                    badgeText: ledTryActive ? (ledTrySecondsLeft + "s left") : ""
-                                    badgeKind: "ok"
+                                    subtitle: "Front faces the direction of travel. They swap when riding backwards."
 
                                     Rectangle {
                                         Layout.fillWidth: true
@@ -4704,6 +4675,26 @@ Item {
                                         }
                                     }
 
+                                    FaScene { id: ledRiding; visible: ledTryState === 0 }
+                                    FaScene { id: ledIdle; visible: ledTryState === 1; suffix: "_idle" }
+                                    FaScene { id: ledStartup; visible: ledTryState === 2; suffix: "_startup" }
+
+                                    FaButton {
+                                        visible: ledTryState > 0
+                                        compact: true
+                                        variant: "ghost"
+                                        text: "Copy from Riding"
+                                        onClicked: copyRidingTo(ledScenes[ledTryState])
+                                    }
+                                }
+
+                                // Live Try on Board (10s preview without saving)
+                                FaCard {
+                                    id: ledTryCard
+                                    title: "Try on Board"
+                                    badgeText: ledTryActive ? (ledTrySecondsLeft + "s left") : ""
+                                    badgeKind: "ok"
+
                                     FaButton {
                                         id: ledTryButton
                                         Layout.fillWidth: true
@@ -4711,8 +4702,9 @@ Item {
                                         enabled: ledTryActive || ledTryCanStart
                                         text: ledTryActive
                                             ? ("Stop (" + ledTrySecondsLeft + "s)")
-                                            : ("Try " + ledTryStateName() + ": " + ledTryModeName())
+                                            : ("Try " + ledTryStateName() + ": " + sceneName(ledScenes[ledTryState]))
                                         onClicked: {
+                                            ledTryBrake = false
                                             if (ledTryActive) stopLedTry(true)
                                             else sendLedTryNow()
                                         }
@@ -4726,117 +4718,54 @@ Item {
                                         color: (!ledTryActive && !ledTryCanStart) ? theme.warn
                                             : ledTryActive ? theme.ok : theme.textSecondary
                                         text: ledTryActive
-                                            ? ("Showing " + ledTryModeName() + " on front & rear (" + ledTrySecondsLeft + "s left). Pattern, speed, theme, and color edits update live.")
+                                            ? ("Showing " + sceneName(ledScenes[ledTryState]) + " on front & rear (" + ledTrySecondsLeft + "s left). Pattern, speed, and color edits update live.")
                                             : !ledTryCanStart ? ledTryDisabledReason
                                             : "Shows on front and rear for 10s without saving. Ignored while riding."
                                     }
                                 }
 
-                                // Shared Effect Options (ONE setting across all states)
+                                // Only for strips that were added
                                 FaCard {
-                                    visible: effectShown([5, 6, 7, 8, 9, 10]) || patternChosen(11)
-                                    title: "Shared Effect Options"
-                                    subtitle: "Applies across all patterns above"
+                                    title: "Other Lights"
+                                    subtitle: "Use the effect speed above"
+                                    visible: ledStatusStripType.currentValue > 0 || ledButtonStripType.currentValue > 0 || ledFootpadStripType.currentValue > 0
 
-                                    FaSlider {
-                                        id: ledEffectSpeedSlider
-                                        visible: effectShown([5, 6, 7, 8, 9, 10])
-                                        label: "Effect speed"
-                                        helpText: "Pace of moving patterns. Flashing and warnings keep their normal speed."
-                                        from: 25; to: 200; stepSize: 5; value: 100
-                                        formatValue: function(v) { return Math.round(v) + "%" }
-                                        onUserMoved: function(v) {
-                                            markDirty("led_effect_speed", Math.round(v))
-                                            scheduleLedTryUpdate()
-                                        }
-                                        onUserReleased: function(v) {
-                                            markDirty("led_effect_speed", Math.round(v))
-                                            scheduleLedTryUpdate()
-                                        }
+                                    FaLight {
+                                        id: ledFootpad
+                                        visible: ledFootpadStripType.currentValue > 0
+                                        label: "Footpad strip"
+                                        patternKey: "led_mode_footpad"
+                                        colorKey: "led_color_footpad"
+                                    }
+
+                                    FaLight {
+                                        id: ledButton
+                                        visible: ledButtonStripType.currentValue > 0
+                                        label: "Button LED"
+                                        patternKey: "led_mode_button"
+                                        colorKey: "led_color_button"
                                     }
 
                                     ColumnLayout {
                                         Layout.fillWidth: true; spacing: 5
-                                        visible: effectShown([5, 7, 8])
-                                        Text { text: "Color theme"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
+                                        visible: ledStatusStripType.currentValue > 0
+                                        Text { text: "Status bar footpad side"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
                                         FaComboBox {
-                                            id: ledColorTheme
-                                            model: ["Standard", "Rainbow", "Fire", "Ocean", "Neon", "Sunset", "Party", "Ice",
-                                                    "Christmas", "Pastel", "Sakura"]
-                                            onActivated: {
-                                                markDirty("led_color_theme", currentIndex)
-                                                scheduleLedTryUpdate()
-                                            }
+                                            id: ledModeStatus
+                                            model: [
+                                                {text: "Standard (Left / Right)", value: 0},
+                                                {text: "Swapped (ADC1 / ADC2)", value: 1}
+                                            ]
+                                            textRole: "text"
+                                            valueRole: "value"
+                                            property int value: 0
+                                            onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex < model.length) value = model[currentIndex].value
+                                            onActivated: markDirty("led_mode_status", currentIndex)
                                         }
                                         Text {
                                             Layout.fillWidth: true; wrapMode: Text.WordWrap
                                             color: theme.textSecondary; font.pixelSize: 12
-                                            text: "Colors for Rainbow Chase, Rave, Mullet, footpad, and button."
-                                        }
-                                    }
-
-                                    // Custom Colors (Front + Rear, shown when mode 11 is chosen for Riding/Idle/Startup)
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 8
-                                        visible: patternChosen(11)
-
-                                        Rectangle {
-                                            Layout.fillWidth: true; height: 1; color: theme.divider
-                                            visible: effectShown([5, 6, 7, 8, 9, 10])
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            wrapMode: Text.WordWrap
-                                            color: theme.textSecondary
-                                            font.pixelSize: 12
-                                            text: "Front faces travel direction; rear is behind (they swap when riding backwards). Slide Saturation left for pure white (RGBW)."
-                                        }
-
-                                        FaColorPicker {
-                                            id: ledColorFrontPicker
-                                            label: "Front color"
-                                            colorValue: 0xFFFFFF
-                                            onUserChanged: function(c) {
-                                                markDirty("led_color_front", c)
-                                                scheduleLedTryUpdate()
-                                            }
-                                        }
-
-                                        Rectangle { Layout.fillWidth: true; height: 1; color: theme.divider }
-
-                                        FaColorPicker {
-                                            id: ledColorRearPicker
-                                            label: "Rear color"
-                                            colorValue: 0xFF0000
-                                            onUserChanged: function(c) {
-                                                markDirty("led_color_rear", c)
-                                                scheduleLedTryUpdate()
-                                            }
-                                        }
-                                    }
-
-                                    // Effect Color (shown when Knight Rider mode 9 is chosen for Riding/Idle/Startup)
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 8
-                                        visible: patternChosen(9)
-
-                                        Rectangle {
-                                            Layout.fillWidth: true; height: 1; color: theme.divider
-                                            visible: effectShown([5, 6, 7, 8, 9, 10]) || patternChosen(11)
-                                        }
-
-                                        FaColorPicker {
-                                            id: ledEffectColorPicker
-                                            label: "Effect color"
-                                            helpText: "Color for Knight Rider. Slide Saturation left for pure white (RGBW)."
-                                            colorValue: 0xFF0000
-                                            onUserChanged: function(c) {
-                                                markDirty("led_effect_color", c)
-                                                scheduleLedTryUpdate()
-                                            }
+                                            text: "Shows battery gauge at rest, blue footpad sensors, and duty bar at speed. Pick Swapped if mounted upside-down."
                                         }
                                     }
                                 }
@@ -4886,7 +4815,7 @@ Item {
                                     FaSwitchRow {
                                         id: ledBrakeLightEnabled
                                         label: "Brake light"
-                                        helpText: "Strobe the rear strip red while braking"
+                                        helpText: "Show red at the rear while braking"
                                         checked: true
                                         onUserToggled: function(v) { markDirty("led_brake_light_enabled", v) }
                                     }
@@ -4912,8 +4841,44 @@ Item {
                                             anchors.left: parent.left
                                             anchors.right: parent.right
                                             anchors.leftMargin: 18
-                                            spacing: 4
+                                            spacing: 8
 
+                                            Text { text: "Style"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
+                                            FaComboBox {
+                                                id: ledBrakeLightStyle
+                                                model: ["Standard", "Bright", "Flash, then bright", "Flashing", "Bright, flash on hard braking"]
+                                                onActivated: {
+                                                    markDirty("led_brake_light_style", currentIndex)
+                                                    scheduleLedTryUpdate()
+                                                }
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true; wrapMode: Text.WordWrap
+                                                color: theme.textSecondary; font.pixelSize: 12
+                                                text: ledBrakeLightStyle.currentIndex === 0
+                                                    ? "Red at your normal brightness. Hard to see if the rear is already red."
+                                                    : "Uses Max brightness."
+                                            }
+                                            FaButton {
+                                                Layout.fillWidth: true
+                                                variant: ledTryActive ? "danger" : "outline"
+                                                enabled: ledTryActive || ledTryCanStart
+                                                text: ledTryActive ? ("Stop (" + ledTrySecondsLeft + "s)") : "Try brake light"
+                                                onClicked: {
+                                                    ledTryBrake = !ledTryActive
+                                                    if (ledTryActive) stopLedTry(true)
+                                                    else sendLedTryNow()
+                                                }
+                                            }
+
+                                            FaSpinBox {
+                                                id: ledBrakeLightHardAmps
+                                                visible: ledBrakeLightStyle.currentIndex === 4
+                                                label: "Hard braking current"
+                                                helpText: "Range -100 to 0 A. It flashes below this."
+                                                from: -100; to: 0; step: 1; decimals: 0; value: -25; suffix: " A"
+                                                onUserChanged: function(v) { markDirty("led_brake_light_hard_amps", v) }
+                                            }
                                             FaSpinBox {
                                                 id: ledBrakeLightMinAmps
                                                 label: "Brake trigger current"
@@ -6773,13 +6738,6 @@ Item {
                                 font.pixelSize: 12
                                 text: "Print Report sends a system snapshot to the console even when logging is off."
                             }
-
-                            FaButton {
-                                Layout.fillWidth: true
-                                text: "Open Test Mode"
-                                enabled: !statusTimeout
-                                onClicked: simPopup.open()
-                            }
                         }
                     }
                 }
@@ -7232,28 +7190,20 @@ Item {
         sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(recv-control " + makeControlArgStr() + " )")
     }
 
-    // Whether one of these LED modes is chosen. The footpad and button show the rainbow.
-    function effectShown(modes) {
-        return modes.indexOf(ledMode.currentIndex) >= 0 || modes.indexOf(ledModeIdle.currentIndex) >= 0
-            || modes.indexOf(ledModeStartup.currentIndex) >= 0 || ledFootpadStripType.currentIndex > 0
-            || (ledButtonStripType.currentIndex > 0 && ledModeButton.currentIndex === 0)
-    }
-
-    function patternChosen(modeIdx) {
-        return ledMode.currentIndex === modeIdx || ledModeIdle.currentIndex === modeIdx
-            || ledModeStartup.currentIndex === modeIdx
-    }
-
     // Push every setting into mCustomConf, preserving untouched loaded values verbatim.
     function writeConfigToParams() {
-        mCustomConf.updateParamInt("led_effect_speed", paramVal("led_effect_speed", Math.round(ledEffectSpeedSlider.value)))
-        mCustomConf.updateParamEnum("led_color_theme", paramVal("led_color_theme", ledColorTheme.currentIndex))
-        if (mCustomConf.hasParam("led_color_front"))
-            mCustomConf.updateParamInt("led_color_front", paramVal("led_color_front", ledColorFrontPicker.colorValue))
-        if (mCustomConf.hasParam("led_color_rear"))
-            mCustomConf.updateParamInt("led_color_rear", paramVal("led_color_rear", ledColorRearPicker.colorValue))
-        if (mCustomConf.hasParam("led_effect_color"))
-            mCustomConf.updateParamInt("led_effect_color", paramVal("led_effect_color", ledEffectColorPicker.colorValue))
+        for (const scene of ledScenes) {
+            var s = scene.suffix
+            mCustomConf.updateParamEnum("led_mode" + s, paramVal("led_mode" + s, scene.front.currentIndex))
+            mCustomConf.updateParamEnum("led_mode" + s + "_rear", paramVal("led_mode" + s + "_rear", scene.rear.currentIndex))
+            mCustomConf.updateParamInt("led_color" + s + "_front", paramVal("led_color" + s + "_front", scene.front.colorValue))
+            mCustomConf.updateParamInt("led_color" + s + "_rear", paramVal("led_color" + s + "_rear", scene.rear.colorValue))
+            mCustomConf.updateParamInt("led_effect_speed" + s, paramVal("led_effect_speed" + s, Math.round(scene.speed)))
+        }
+        mCustomConf.updateParamEnum("led_mode_footpad", paramVal("led_mode_footpad", ledFootpad.currentIndex))
+        mCustomConf.updateParamInt("led_color_footpad", paramVal("led_color_footpad", ledFootpad.colorValue))
+        mCustomConf.updateParamEnum("led_mode_button", paramVal("led_mode_button", ledButton.currentIndex))
+        mCustomConf.updateParamInt("led_color_button", paramVal("led_color_button", ledButton.colorValue))
         mCustomConf.updateParamBool("led_enabled", paramVal("led_enabled", ledEnabled.checked))
         mCustomConf.updateParamBool("bms_enabled", paramVal("bms_enabled", bmsEnabled.checked))
         mCustomConf.updateParamEnum("bms_backend", paramVal("bms_backend", bmsBackend.currentIndex))
@@ -7264,15 +7214,12 @@ Item {
         mCustomConf.updateParamBool("pubmote_enabled", paramVal("pubmote_enabled", pubmoteEnabled.checked))
         mCustomConf.updateParamBool("led_on", paramVal("led_on", ledOn.checked))
         mCustomConf.updateParamBool("led_highbeam_on", paramVal("led_highbeam_on", ledHighbeamOn.checked))
-        mCustomConf.updateParamEnum("led_mode", paramVal("led_mode", ledMode.currentIndex))
-        mCustomConf.updateParamEnum("led_mode_idle", paramVal("led_mode_idle", ledModeIdle.currentIndex))
         mCustomConf.updateParamEnum("led_mode_status", paramVal("led_mode_status", ledModeStatus.currentIndex))
-        mCustomConf.updateParamEnum("led_mode_startup", paramVal("led_mode_startup", ledModeStartup.currentIndex))
-        mCustomConf.updateParamEnum("led_mode_button", paramVal("led_mode_button", ledModeButton.currentIndex))
-        mCustomConf.updateParamEnum("led_mode_footpad", paramVal("led_mode_footpad", ledModeFootpad.currentIndex))
         mCustomConf.updateParamBool("led_mall_grab_enabled", paramVal("led_mall_grab_enabled", ledMallGrabEnabled.checked))
         mCustomConf.updateParamBool("led_brake_light_enabled", paramVal("led_brake_light_enabled", ledBrakeLightEnabled.checked))
         mCustomConf.updateParamDouble("led_brake_light_min_amps", paramVal("led_brake_light_min_amps", ledBrakeLightMinAmps.value))
+        mCustomConf.updateParamEnum("led_brake_light_style", paramVal("led_brake_light_style", ledBrakeLightStyle.currentIndex))
+        mCustomConf.updateParamDouble("led_brake_light_hard_amps", paramVal("led_brake_light_hard_amps", ledBrakeLightHardAmps.value))
         mCustomConf.updateParamInt("idle_timeout", paramVal("idle_timeout", Math.round(idleTimeout.value)))
         mCustomConf.updateParamInt("idle_timeout_shutoff", paramVal("idle_timeout_shutoff", Math.round(idleTimeoutShutoff.value)))
         mCustomConf.updateParamDouble("led_brightness", paramVal("led_brightness", ledBrightnessSlider.value))

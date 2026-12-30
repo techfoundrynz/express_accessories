@@ -177,6 +177,9 @@ typedef struct {
 	// spd driving the phase. See fx_period and render_thd.
 	uint16_t cycle_ms;
 
+	uint16_t blend_ms; // time left to blend from what the strip shows to what it should
+	uint16_t keep;     // how much of the last frame to keep in this one, of 256
+
 	// Overlay pixels: LEDs at fixed segment-relative positions (e.g. embedded
 	// highbeams) showing ov_color at ov_bri while the effect pixels flow
 	// around them. They extend the footprint to len + ov_count.
@@ -637,6 +640,7 @@ static void render_seg(esp_led_t *st, const seg_t *s, uint8_t master_cur) {
 	uint32_t *work = st->work;
 	int colors = grp->colors;
 	uint8_t *tx = grp->txbuf[grp->cur] + (uint32_t)s->offset * colors;
+	uint8_t *last = grp->txbuf[grp->cur ^ 1] + (uint32_t)s->offset * colors;
 
 	fx_render(s, work);
 
@@ -672,12 +676,14 @@ static void render_seg(esp_led_t *st, const seg_t *s, uint8_t master_cur) {
 			}
 		}
 
+		int keep = 0;
 		uint32_t c;
 		if (is_ov) {
 			c = scale(s->ov_color, s->ov_bri);
 		} else if (src < n) {
 			c = work[s->reverse ? n - 1 - src : src];
 			src++;
+			keep = s->keep;
 		} else {
 			c = 0;
 		}
@@ -693,10 +699,12 @@ static void render_seg(esp_led_t *st, const seg_t *s, uint8_t master_cur) {
 		};
 		unsigned int type = s->type <= TYPE_WRGB ? s->type : TYPE_GRB;
 		int channels = type >= TYPE_GRBW ? 4 : 3;
-		uint8_t *px = tx + i * colors;
 		for (int k = 0; k < channels; k++) {
-			px[k] = (uint8_t)(c >> shifts[type][k]);
+			int new = (c >> shifts[type][k]) & 0xFF;
+			tx[k] = new + (last[k] - new) * keep / 256;
 		}
+		tx += colors;
+		last += colors;
 	}
 }
 
@@ -746,6 +754,12 @@ static void render_thd(void *arg) {
 			}
 			s->phase += inc / div;
 			s->phase_rem = (uint16_t)(inc % div);
+
+			// Kept in every frame, this adds up to a linear blend that ends on time
+			uint32_t left = s->blend_ms;
+			uint32_t rest = left > elapsed ? left - elapsed : 0;
+			s->keep = rest ? rest * 256 / left : 0;
+			s->blend_ms = rest;
 		}
 		uint8_t master_cur = st->master_cur;
 		uint32_t refresh_ms = st->refresh_ms;
@@ -1201,12 +1215,17 @@ static lbm_value ext_seg_look(lbm_value *args, lbm_uint argn) {
 
 // Field ids, so the per-segment and all-segment variants share one setter.
 enum { SET_FX = 0, SET_PAL, SET_BRI, SET_SPD, SET_COLOR, SET_ON, SET_REVERSE, SET_SIZE, SET_FX_VAL,
-	SET_AUTO_WHITE, SET_COLOR_FADE, SET_CYCLE };
+	SET_AUTO_WHITE, SET_COLOR_FADE,
+	SET_CYCLE, SET_BLEND /* times, up to 0xFFFF */ };
 
 static void seg_set(esp_led_t *st, seg_t *s, int field, uint32_t v) {
+	if (field >= SET_CYCLE && v > 0xFFFF) {
+		v = 0xFFFF;
+	}
 	switch (field) {
 	case SET_FX:      fx_set(st, s, (uint8_t)v); break;
-	case SET_CYCLE:   s->cycle_ms = (uint16_t)(v > 0xFFFF ? 0xFFFF : v); break;
+	case SET_CYCLE:   s->cycle_ms = (uint16_t)v; break;
+	case SET_BLEND:   s->blend_ms = (uint16_t)v; break;
 	case SET_PAL:     s->pal = (uint8_t)v; break;
 	case SET_BRI:     s->bri = (uint8_t)v; break;
 	case SET_SPD:     s->spd = (uint8_t)v; break;
@@ -1279,6 +1298,9 @@ static lbm_value ext_seg_on(lbm_value *a, lbm_uint n) { return set_one(a, n, SET
 // 33 ms; 0 (the default) is instant. Per segment because some colours are
 // information, not decoration: an alarm that fades in reads as a slow one.
 static lbm_value ext_seg_color_fade(lbm_value *a, lbm_uint n) { return set_one(a, n, SET_COLOR_FADE); }
+
+// Blend from what the segment shows to what it shows next, over this many ms.
+static lbm_value ext_seg_blend(lbm_value *a, lbm_uint n) { return set_one(a, n, SET_BLEND); }
 
 static lbm_value ext_seg_reverse(lbm_value *a, lbm_uint n) { return set_one(a, n, SET_REVERSE); }
 
@@ -1511,6 +1533,7 @@ static lbm_value ext_seg_auto_white(lbm_value *a, lbm_uint n) { return set_one(a
 	X("ext-esp_led-cycle", ext_cycle) \
 	X("ext-esp_led-seg-fx-val", ext_seg_fx_val) \
 	X("ext-esp_led-seg-color-fade", ext_seg_color_fade) \
+	X("ext-esp_led-seg-blend", ext_seg_blend) \
 	X("ext-esp_led-seg-col", ext_seg_col) \
 	X("ext-esp_led-col", ext_col) \
 	X("ext-esp_led-seg-on", ext_seg_on) \

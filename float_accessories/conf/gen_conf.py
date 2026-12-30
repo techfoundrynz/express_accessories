@@ -14,15 +14,13 @@ GPIO_MAX = max(caps["max"] for caps in TARGETS.values())
 #     | ("enum", [names])
 B, I, F, E = "bool", "int", "float", "enum"
 
-LED_MODES = [
-    "White/Red", "Battery", "Cyan/Magenta", "Blue/Green", "Yellow/Green",
-    "Rainbow", "Strobe", "Rave", "Rave Directional", "Knight Rider",
-    "Felony", "Custom Colors",
+# PATTERNS in ../fa_led/src/lights.rs
+LED_PATTERNS = [
+    "Solid", "Battery", "Comet", "Waves", "Fire", "Rainbow", "Strobe", "Rave",
+    "Sparkle", "Knight Rider", "Felony", "Color Wipe", "Heartbeat",
 ]
-COLOR_THEMES = [
-    "Standard", "Rainbow", "Fire", "Ocean", "Neon", "Sunset", "Party", "Ice",
-    "Christmas", "Pastel", "Sakura",
-]
+# BRAKE_ in ../fa_led/src/lights.rs
+BRAKE_STYLES = ["Standard", "Bright", "Flash Then Bright", "Flashing", "Flash On Hard Braking"]
 COLOR_ORDERS = ["GRB", "RGB", "GRBW", "RGBW"]
 WHITE_OUTPUTS = ["RGB + W", "W only", "RGB only"]
 # One enum per strip doubles as the enable switch and the wire timing of
@@ -60,17 +58,17 @@ PARAMS = [
      "Master LED on/off. Also toggled from the QML page and mall grab."),
     ("led_highbeam_on", "Highbeam On", (B,), 1,
      "Highbeam on/off."),
-    ("led_mode", "LED Mode", (E, LED_MODES), 0,
-     "Front/rear LED pattern while riding."),
-    ("led_mode_idle", "LED Mode Idle", (E, LED_MODES), 5,
-     "Front/rear LED pattern when idle."),
-    ("led_mode_startup", "LED Mode Startup", (E, LED_MODES), 9,
-     "Front/rear LED pattern during startup."),
+    ("led_mode", "Front Pattern", (E, LED_PATTERNS), 0,
+     "Pattern while riding of the strip that faces the direction of travel."),
+    ("led_mode_idle", "Front Pattern Idle", (E, LED_PATTERNS), 5,
+     "Front pattern when idle."),
+    ("led_mode_startup", "Front Pattern Startup", (E, LED_PATTERNS), 9,
+     "Front pattern during startup."),
     ("led_mode_status", "Status Bar Style", (E, ["Classic", "Alternate"]), 0,
      "Style of the footpad indication on the status bar."),
-    ("led_mode_button", "Button LED Mode", (E, ["Rainbow", "Battery"]), 0,
+    ("led_mode_button", "Button Pattern", (E, LED_PATTERNS), 5,
      "Pattern of the single button LED."),
-    ("led_mode_footpad", "Footpad LED Mode", (E, ["Rainbow"]), 0,
+    ("led_mode_footpad", "Footpad Pattern", (E, LED_PATTERNS), 5,
      "Pattern of the footpad strip."),
     ("led_mall_grab_enabled", "Mall Grab", (B,), 1,
      "Show the status pattern when the board is held nose-up."),
@@ -307,18 +305,44 @@ PARAMS = [
 
     # Since 4.5. New settings go at the end: see STORED_LEN in gen_native.py.
     ("led_effect_speed", "Effect Speed", (I, 25, 200, " %"), 100,
-     "Speed of the moving LED patterns. Flashing never gets faster than"
+     "Speed of the moving LED patterns while riding. Flashing never gets faster than"
      " normal. Warnings and the brake light keep their speed."),
-    ("led_color_theme", "Color Theme", (E, COLOR_THEMES), 0,
-     "Colors of the rainbow patterns: Rainbow, Rave, the footpad strip and"
-     " the button. Standard keeps the colors of each pattern."),
+    # 4.5.0 has a byte for the color theme here
+    ("led_mode_rear", "Rear Pattern", (E, LED_PATTERNS), 0,
+     "Pattern while riding of the other strip. The brake light replaces it."),
     ("led_color_front", "Front Color", (I, 0, 0xFFFFFF, ""), 0xFFFFFF,
-     "Custom Colors: the strip that faces the direction of travel, as"
-     " red * 65536 + green * 256 + blue. Always at full strength."),
+     "Color of the front pattern while riding, as red * 65536 + green * 256"
+     " + blue. Always at full strength."),
     ("led_color_rear", "Rear Color", (I, 0, 0xFFFFFF, ""), 0xFF0000,
-     "Custom Colors: the other strip."),
-    ("led_effect_color", "Effect Color", (I, 0, 0xFFFFFF, ""), 0xFF0000,
-     "Color of Knight Rider."),
+     "Color of the rear pattern while riding."),
+    ("led_color_footpad", "Footpad Color", (I, 0, 0xFFFFFF, ""), 0xFFFFFF,
+     "Color of the footpad pattern."),
+
+    # Since 4.5.1. Up to 4.5.0 a mode was for both strips: see split_modes in
+    # ../native/src/lib.rs.
+    ("led_mode_idle_rear", "Rear Pattern Idle", (E, LED_PATTERNS), 5,
+     "Rear pattern when idle."),
+    ("led_mode_startup_rear", "Rear Pattern Startup", (E, LED_PATTERNS), 9,
+     "Rear pattern during startup."),
+    ("led_color_idle_front", "Front Color Idle", (I, 0, 0xFFFFFF, ""), 0xFFFFFF,
+     "Color of the front pattern when idle."),
+    ("led_color_idle_rear", "Rear Color Idle", (I, 0, 0xFFFFFF, ""), 0xFF0000,
+     "Color of the rear pattern when idle."),
+    ("led_color_startup_front", "Front Color Startup", (I, 0, 0xFFFFFF, ""), 0xFF0000,
+     "Color of the front pattern during startup."),
+    ("led_color_startup_rear", "Rear Color Startup", (I, 0, 0xFFFFFF, ""), 0xFF0000,
+     "Color of the rear pattern during startup."),
+    ("led_color_button", "Button Color", (I, 0, 0xFFFFFF, ""), 0xFFFFFF,
+     "Color of the button pattern."),
+    ("led_effect_speed_idle", "Effect Speed Idle", (I, 25, 200, " %"), 100,
+     "Speed of the moving LED patterns when idle."),
+    ("led_effect_speed_startup", "Effect Speed Startup", (I, 25, 200, " %"), 100,
+     "Speed of the moving LED patterns during startup."),
+    ("led_brake_light_style", "Brake Light Style", (E, BRAKE_STYLES), 0,
+     "Standard is red at the normal brightness, the others use Max"
+     " Brightness."),
+    ("led_brake_light_hard_amps", "Hard Braking Current", (F, -100.0, 0.0, 1.0, " A"), -25.0,
+     "Motor current below which the style Flash On Hard Braking flashes."),
 ]
 
 GROUPS = [
@@ -327,12 +351,21 @@ GROUPS = [
                      "log_enabled", "humidity_enabled", "gnss_enabled",
                      "::sep::Integration", "integration",
                      "::sep::CAN Bus", "can_id", "can_loop_delay"]),
-        ("LEDs", ["led_on", "led_highbeam_on", "led_mode", "led_mode_idle",
-                     "led_mode_startup", "led_mode_status", "led_mode_button",
-                     "led_mode_footpad", "led_effect_speed", "led_color_theme",
-                     "led_color_front", "led_color_rear", "led_effect_color",
+        ("LEDs", ["led_on", "led_highbeam_on",
+                     "::sep::Riding", "led_mode", "led_color_front",
+                     "led_mode_rear", "led_color_rear",
+                     "led_effect_speed",
+                     "::sep::Idle", "led_mode_idle", "led_color_idle_front",
+                     "led_mode_idle_rear", "led_color_idle_rear",
+                     "led_effect_speed_idle",
+                     "::sep::Startup", "led_mode_startup", "led_color_startup_front",
+                     "led_mode_startup_rear", "led_color_startup_rear",
+                     "led_effect_speed_startup",
+                     "::sep::Other Strips", "led_mode_footpad", "led_color_footpad",
+                     "led_mode_button", "led_color_button", "led_mode_status",
                      "::sep::Behavior", "led_mall_grab_enabled",
                      "led_brake_light_enabled", "led_brake_light_min_amps",
+                     "led_brake_light_style", "led_brake_light_hard_amps",
                      "idle_timeout", "idle_timeout_shutoff",
                      "::sep::Brightness", "led_brightness",
                      "led_brightness_highbeam", "led_brightness_idle",

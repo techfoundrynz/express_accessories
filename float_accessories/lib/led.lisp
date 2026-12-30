@@ -15,21 +15,29 @@
 ; onto the configured min-max drive range.
 
 ; The settings fa_led needs, in the order of Settings in ../fa_led/src/lights.rs: first
-; the mode led-try shows, or -1, and these, then the strips' segments and the others.
-(def led-effect-keys '(
-    led-effect-speed led-color-theme led-color-front led-color-rear led-effect-color
+; what led-try shows on the front and rear, or -1, and these, then the strips' segments
+; and the others.
+(def led-shared-keys '(
+    led-mode-footpad led-color-footpad led-mode-button led-color-button
+    led-brake-light-style
 ))
 (def led-setting-keys '(
     led-status-type led-front-type led-rear-type led-footpad-type
     led-status-white-output led-front-white-output led-rear-white-output led-footpad-white-output
     led-front-highbeam-mode led-rear-highbeam-mode
     led-front-highbeam-pin led-rear-highbeam-pin
-    led-mode led-mode-idle led-mode-startup led-mode-status led-mode-button
+    led-mode led-color-front led-mode-rear led-color-rear
+    led-effect-speed
+    led-mode-idle led-color-idle-front led-mode-idle-rear led-color-idle-rear
+    led-effect-speed-idle
+    led-mode-startup led-color-startup-front led-mode-startup-rear led-color-startup-rear
+    led-effect-speed-startup
+    led-mode-status
     led-mall-grab-enabled led-brake-light-enabled led-show-battery-charging
     idle-timeout idle-timeout-shutoff
     led-front-highbeam-min led-rear-highbeam-min
     led-front-highbeam-max led-rear-highbeam-max
-    led-brake-light-min-amps led-max-brightness led-dim-on-highbeam-ratio
+    led-brake-light-min-amps led-brake-light-hard-amps led-max-brightness led-dim-on-highbeam-ratio
 ))
 
 ; A setting of one strip, e.g. (strip-config "front" "pin")
@@ -141,6 +149,8 @@
             (if ps (dbg-line (list "led hb" name "pos" (to-str ps))))
         })
         (ext-esp_led-seg-def i pin type num off tim)
+        ; The tail of Comet and Knight Rider: two thirds of the strip
+        (ext-esp_led-seg-size i (min 255 (to-i (/ (* num 2) 3))))
         (if ps (overlay-def i ps))
         (setq seg-idx (+ seg-idx 1))
         i
@@ -238,14 +248,15 @@
 )
 
 (defun led-configure () (ext-fa-led-setup (append
-    (or led-tried (cons -1 (map get-config led-effect-keys)))
+    (or led-tried (append '(-1 0 0 0 0 0) (map get-config led-shared-keys)))
     led-segs
     (map get-config led-setting-keys))))
 
-; From the page: show a mode with other effect settings for 10 seconds, storing nothing.
-; Not while riding. Mode -1 ends it. The LED loop does the work.
-(defun led-try (mode speed theme front rear effect)
-    (setq led-try-next (list mode speed theme front rear effect)))
+; From the page: show other settings for 10 seconds, storing nothing. Not while riding.
+; Front pattern -1 ends it, brake 1 also shows the brake light. The LED loop does the work.
+(defun led-try (front front-color rear rear-color speed brake footpad footpad-color button button-color brake-style)
+    (setq led-try-next (list front front-color rear rear-color speed brake
+        footpad footpad-color button button-color brake-style)))
 
 (defun led-try-tick () {
     (var next led-try-next)
@@ -271,8 +282,9 @@
 ; ---- Tick ---------------------------------------------------------------
 
 ; Pass on what fa_led changed. Bits 0-4 are the strips in order, 5-6 the front and rear
-; highbeams, 7-8 the light and highbeam switches, toggled by a press in mall grab. The
-; offsets are those of Output in ../fa_led/src/lights.rs.
+; highbeams, 7-8 the light and highbeam switches, toggled by a press in mall grab, and
+; 9-13 the strips that blend from their old pattern to the new one. The offsets are
+; those of Output in ../fa_led/src/lights.rs.
 (defun led-apply (changes) {
     (if (!= (bitwise-and changes 0x180) 0) {
         ; To the config, not just the variable: apply-config reloads both on every
@@ -294,6 +306,7 @@
         (if (!= (bitwise-and changes (shl 1 strip)) 0) {
             (var o (* strip 12))
             (var seg (bufget-u8 led-output (+ o 11)))
+            (if (!= (bitwise-and changes (shl 0x200 strip)) 0) (ext-esp_led-seg-blend seg 300))
             ; One call, not five: seg-look sets the whole appearance under a single
             ; lock acquisition in the lib.
             (ext-esp_led-seg-look seg (bufget-u8 led-output (+ o 4)) (bufget-u8 led-output (+ o 5))

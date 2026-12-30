@@ -13,8 +13,8 @@ mod config;
 mod protocol;
 
 use config::{
-    pin_from, valid_pin, Data, Field, Slot, Symbols, Wire, CONFIG_LEN, CUSTOM_COLORS, LED_MODES,
-    RAINBOW, STORED_LEN, STORED_SIGNATURE, XML_LEN,
+    pin_from, valid_pin, Data, Field, Slot, Symbols, Wire, CONFIG_LEN, MODES, OTHERS, STORED_LEN,
+    STORED_SIGNATURE, XML_LEN,
 };
 use core::ffi::{c_int, c_void};
 use vesc_express::{extensions, library_state, vesc, Error, LibInfo, Mutex, Value, Zeroed};
@@ -80,6 +80,61 @@ fn store(data: &Data, wire: &Wire) -> bool {
     ok
 }
 
+/// Length of the newer settings in 4.5.0
+const LEN_4_5: usize = 17;
+
+/// Up to 4.5.0 a mode was the pattern and the colors of both strips, often with the number
+/// of what is now another pattern. Give each strip what it showed.
+fn split_modes(wire: &mut Wire, before_4_5: bool) {
+    fn put<const N: usize>(wire: &mut Wire, at: usize, bytes: [u8; N]) {
+        if let Some(place) = wire.get_mut(at..at + N) {
+            place.copy_from_slice(&bytes);
+        }
+    }
+    let int = |wire: &Wire, at: usize| {
+        wire.get(at..at + 4).and_then(|b| b.try_into().ok()).map_or(0, u32::from_be_bytes)
+    };
+    const SOLID: u8 = 0;
+    const RAINBOW: u8 = 5;
+    const RAVE: u8 = 7;
+    const WHITE: u32 = 0xFFFFFF;
+    const RED: u32 = 0xFF0000;
+
+    let [footpad, button, effect_color] = OTHERS;
+    let [_, _, custom_front, custom_rear, speed] = MODES[0];
+    let custom = [int(wire, custom_front), int(wire, custom_rear)];
+    let speed = int(wire, speed);
+    // Before, Knight Rider was red
+    let effect = if before_4_5 { RED } else { int(wire, effect_color) };
+    for [front, rear, front_color, rear_color, speed_at] in MODES {
+        let mode = wire.get(front).copied().unwrap_or(0);
+        let ([a, b], [c, d]) = match mode {
+            1 | 5 | 7 | 10 => ([mode; 2], [WHITE, RED]), // Battery, Rainbow, Rave and Felony
+            2 => ([SOLID; 2], [0x00FFFF, 0xFF00FF]),
+            3 => ([SOLID; 2], [0x0000FF, 0x00FF00]),
+            4 => ([SOLID; 2], [0xFFFF00, 0x00FF00]),
+            6 => ([mode; 2], [WHITE; 2]), // Strobe
+            8 => ([SOLID, RAVE], [WHITE, RED]),
+            9 => ([mode; 2], [effect; 2]), // Knight Rider
+            // Up to 4.4 this was Trans Pride, a slow rainbow
+            11 if before_4_5 => ([RAINBOW; 2], [WHITE, RED]),
+            11 => ([SOLID; 2], custom),
+            _ => ([SOLID; 2], [WHITE, RED]),
+        };
+        put(wire, front, [a]);
+        put(wire, rear, [b]);
+        put(wire, front_color, c.to_be_bytes());
+        put(wire, rear_color, d.to_be_bytes());
+        put(wire, speed_at, speed.to_be_bytes());
+    }
+    // The footpad had a rainbow, the button that or the battery
+    put(wire, footpad, [RAINBOW]);
+    if wire.get(button) != Some(&1) {
+        put(wire, button, [RAINBOW]);
+    }
+    put(wire, effect_color, WHITE.to_be_bytes());
+}
+
 /// Load the stored config and offer it to VESC Tool.
 fn start(state: &Mutex<Config>, data: &'static Data) {
     let (mut stored, mut wire) = (EMPTY, data.defaults());
@@ -95,14 +150,8 @@ fn start(state: &Mutex<Config>, data: &'static Data) {
                 wire[STORED_LEN..][..len].copy_from_slice(&stored.new[..len]);
             }
         }
-        if len == 0 {
-            // Up to 4.4 this number was Trans Pride, a slow rainbow
-            for offset in LED_MODES {
-                match wire.get_mut(offset) {
-                    Some(mode) if *mode == CUSTOM_COLORS => *mode = RAINBOW,
-                    _ => {}
-                }
-            }
+        if len <= LEN_4_5 {
+            split_modes(&mut wire, len == 0);
         }
     } else {
         unsafe { (vesc().printf)(c"facfg: no stored config, using defaults".as_ptr()) };

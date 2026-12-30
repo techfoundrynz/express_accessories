@@ -26,7 +26,8 @@
 ; Before discovery succeeds, both drive strips and the status strip connect.
 (expect (integration-connection-state) 1)
 (expect (integration-connecting) t)
-(lights-setup '(2 0 1 -1 -1) '((led-mode . 5) (led-mode-idle . 5) (led-mode-startup . 3)
+(lights-setup '(2 0 1 -1 -1) '((led-mode . 5) (led-mode-idle . 5) (led-color-startup-front . 0x0000FF)
+    (led-color-startup-rear . 0x00FF00)
     (led-max-brightness . 0.4) (idle-timeout . 1)))
 ; Startup has priority over connecting on the drive strips until it expires.
 (setq test-now 1.0)
@@ -169,7 +170,7 @@
 (setq led-brightness-idle 0.1)
 (setq led-brightness-status 0.3)
 (def start 100.0)
-(loopforeach button-mode '(0 1) {
+(loopforeach button-mode '(5 1) {
     (lights-setup '(2 0 1 3 4) (list '(led-mode . 5) '(led-mode-idle . 5) (cons 'led-mode-button button-mode)
         '(idle-timeout . 1) '(idle-timeout-shutoff . 10)))
     (loopforeach elapsed '(0 2 20) {

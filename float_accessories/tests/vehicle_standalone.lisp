@@ -43,7 +43,7 @@
 (command-rx control)
 (expect input-polls 1)
 
-(def light-settings '((led-mode . 5) (led-max-brightness . 0.3) (idle-timeout . 1)
+(def light-settings '((led-mode . 5) (led-mode-rear . 5) (led-max-brightness . 0.3) (idle-timeout . 1)
     (idle-timeout-shutoff . 2) (led-front-highbeam-mode . 1) (led-front-highbeam-pin . 7)
     (led-brake-light-enabled . 1) (led-mall-grab-enabled . 1)))
 (lights-setup '(2 0 1 -1 -1) light-settings)

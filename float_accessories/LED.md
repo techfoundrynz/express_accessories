@@ -152,48 +152,59 @@ which highbeam lights.
 - In **upside-down / darkride** (state 4) the thresholds are inverted, so the
   lights stay the right way round.
 - Direction is ignored entirely during **wheelslip** (state 3).
-- A change must persist for **0.5 s** before it commits. If rpm settles back
+- A change must persist for **0.25 s** before it commits. If rpm settles back
   before the window elapses the pending change is dropped, so a rock or a bit of
   rollback does not flip the lights — and does not leave the debounce disarmed
   for the next real reversal.
+- The front and rear then blend into their new patterns over 0.3 s, as after any other
+  change of pattern (`ext-esp_led-seg-blend`). Another color of the same pattern fades
+  instead. The brake light and warnings do not blend.
 - Direction resets to forward whenever the board is not riding, not mall-grabbed
   and not showing a charge.
 
 ---
 
-## 5. Ride modes (front and rear)
+## 5. Patterns
 
-**LED Mode**, **LED Mode Idle** and **LED Mode Startup** all choose from the same
-list. `head` is the strip facing travel.
+Riding, idle and startup each have a pattern and a color for the front and for the
+rear, and an **Effect Speed**. *Front* is the strip that faces the
+direction of travel. The footpad strip and the button have a pattern and a color of
+their own, and use the speed of whichever of the three is in force.
 
-| # | Name | head | tail |
+| # | Pattern | Shows | Colors |
 |---|---|---|---|
-| 0 | White/Red | solid white | solid red |
-| 1 | Battery | battery gauge | battery gauge |
-| 2 | Cyan/Magenta | solid cyan | solid magenta |
-| 3 | Blue/Green | solid blue | solid green |
-| 4 | Yellow/Green | solid yellow | solid green |
-| 5 | Rainbow | rainbow, RGBW palette | rainbow, RGBW palette |
-| 6 | Strobe | white strobe | white strobe |
-| 7 | Rave | fast rainbow, neon palette | fast rainbow, neon palette |
-| 8 | Rave Directional | solid white | fast rainbow, neon palette |
-| 9 | Knight Rider | red larson scanner, 1.0 s/sweep | red larson scanner, 1.0 s/sweep |
-| 10 | Felony | alternating red/blue halves | alternating red/blue halves |
-| 11 | Custom Colors | solid **Front Color** | solid **Rear Color** |
+| 0 | Solid | one color | own |
+| 1 | Battery | battery gauge; Solid on the front and rear without battery data | red to green |
+| 2 | Comet | a dot with a tail of two thirds of the strip, end to end | own |
+| 3 | Waves | slow overlapping waves | own |
+| 4 | Fire | flickers like a flame | own |
+| 5 | Rainbow | slow rainbow | rainbow |
+| 6 | Strobe | flashing | own |
+| 7 | Rave | fast rainbow | neon |
+| 8 | Sparkle | random pixels | own |
+| 9 | Knight Rider | the same, there and back | own |
+| 10 | Felony | alternating halves | red and blue |
+| 11 | Color Wipe | fills up, then empties | own |
+| 12 | Heartbeat | two pulses, then a pause | own |
 
-Anything unrecognised falls back to White/Red.
+Anything unrecognised is Solid. The numbers are the order of `LED_PATTERNS` in
+`conf/gen_conf.py` and `PATTERNS` in `fa_led/src/lights.rs`.
 
-**Effect Speed** (25–200 %) changes the cycle time of modes 5 to 10, and of the footpad
-and button rainbow. A cycle does not get shorter than 334 ms, or than normal where that
-is less, so flashing never gets faster. **Color Theme** replaces the palette of the
-rainbows: modes 5, 7 and 8, the footpad and the button. **Effect Color** is the color of
-Knight Rider. None of them changes the brake light, the status bar or a warning.
+Up to 4.5.0 there was one *mode* for both strips, often with fixed colors, and the
+numbers meant something else. `split_modes` in `native/src/lib.rs` turns stored modes
+into the patterns and colors that show the same. An XML backup from those versions is
+not converted, so choose the patterns again after loading one.
 
-The three colors are shown at full strength, as brightness has settings of its own.
-Black counts as white, so a wrong value does not leave the board without lights.
+**Effect Speed** (25–200 %) changes the cycle time of patterns 2 to 12. It never makes
+more than three flashes a second, unless the pattern has more by itself: then it is not
+made faster. It does not
+change the brake light, the status bar or a warning.
 
-**Try** on the settings page shows a mode with the settings on the page for 10 seconds,
-on the front and rear, without storing them. It does nothing while riding.
+Colors are shown at full strength, as brightness has settings of its own. Black counts
+as white, so a wrong value does not leave the board without lights.
+
+**Try** on the settings page shows the settings on the page for 10 seconds, without
+storing them. It does nothing while riding.
 
 ### Animation speed, and strips of different lengths
 
@@ -223,21 +234,28 @@ identity of a pattern's set, and every strip showing that pattern joins the set
 whatever its length.
 
 Every pattern in `fa_led/src/lights.rs` therefore has one cycle time, used wherever
-that pattern is drawn: the footpad and button rainbow share it with LED mode 5, and the
-brake light with the status bar's pushback alarm. No two patterns share a number, so no
+that pattern is drawn: the footpad and button rainbow share it with the front and rear one.
+No two patterns share a number, so no
 two are accidentally pooled.
 
 | Look | ms | Pattern | Was |
 |---|---|---|---|
-| `Alarm` | 176 | brake light, pushback alarm | spd 24 |
-| `Strobe` | 211 | mode 6 white strobe | spd 20 |
-| `Rave` | 614 | modes 7 and 8 rave rainbow | spd 220 |
-| `Felony` | 792 | mode 10 | spd 4 |
-| `Larson` | 1000 | mode 9 Knight Rider | *new rate* |
+| `Alarm` | 176 | pushback alarm | spd 24 |
+| `BrakeFlash` | 340 | brake light, in the styles that flash, after 0.17 s of solid red | |
+| `Strobe` | 211 | Strobe | spd 20 |
+| `Rave` | 614 | Rave | spd 220 |
+| `Felony` | 792 | Felony | spd 4 |
+| `Larson` | 1000 | Knight Rider | *new rate* |
+| `Heartbeat` | 1040 | Heartbeat | |
 | `Breathe` | 1056 | handtest, status "connecting" | spd 64 |
-| `Rainbow` | 4224 | mode 5, footpad, button | spd 32 |
+| `Comet` | 1100 | Comet | |
+| `Wipe` | 2000 | Color Wipe | |
+| `Fire` | 3000 | Fire | |
+| `Sparkle` | 3500 | Sparkle, where spd is the number of pixels | |
+| `Rainbow` | 4224 | Rainbow | spd 32 |
+| `Waves` | 6000 | Waves | |
 
-Only larson is a new rate — it is the one that could not be expressed as a speed
+Of those from before cycle times, only larson is a new rate — it is the one that could not be expressed as a speed
 at all. The rest are the rates the old `spd` values already produced (`period *
 33 / spd`, within 0.1%), so nothing changed speed; what changed is that the
 strips now stay in step across a brake-light episode or a mode change instead of
@@ -248,21 +266,21 @@ the pulse-or-not flag, so moving it to a cycle time would silently stop the
 charging pulse. Its period does not follow the LED count anyway, so strips
 showing it are already in step.
 
-### Which mode is in force
+### Which settings are in force
 
 Selected in this order, later steps overriding earlier ones:
 
-1. **LED Mode** — the baseline.
+1. **Riding** — the baseline.
 2. **Idle** — no activity for `Idle Timeout` (default 1 s) *and* CAN telemetry
-   fresh within 1 s → **LED Mode Idle** at idle brightness.
+   fresh within 1 s → **Idle** at idle brightness.
 3. **Startup** — within the fixed 3-second window after boot and not
-   riding → **LED Mode Startup**.
+   riding → **Startup**.
 
 "Activity" means riding, mall grab, or a charge display.
 
 ### What actually gets drawn
 
-The chosen mode is then filtered through this priority chain — the first match
+The chosen patterns are then filtered through this priority chain — the first match
 wins:
 
 1. **Board disabled** (state 15) → both strips solid red.
@@ -270,17 +288,21 @@ wins:
 3. **Idle shutoff** — no activity for `Idle Shutoff` (default 600 s), CAN fresh,
    not flywheel → front, rear, footpad and button all off. The status bar stays
    on.
-4. **Battery mode or mall grab**, with CAN fresh → battery gauge on both.
+4. **Mall grab**, with CAN fresh → battery gauge on both.
 5. **No telemetry** (CAN silent > 1 s, past the startup window) **or frozen** →
    plain White/Red, so a board that has lost its float package still has usable
    lights.
-6. Otherwise → the selected mode.
+6. Otherwise → the selected patterns.
 
 Two overrides run after that chain:
 
 - **Brake light** — enabled, riding, not flywheel, motor current at or below
   **Brake Light Min Current** (default −4 A), and *Freeze While Riding* off →
-  the tail strobes red.
+  the tail is red. **Brake Light Style** chooses how: at the normal brightness
+  (`Standard`), at **Max Brightness** (`Bright`), with three flashes first, always
+  flashing, or flashing at or below **Hard Braking Current**. It flashes three times a
+  second, starting lit. It stays on for 0.4 s, and only starts with
+  flashes again after a second without braking.
 - **Charging display** — battery gauge on both strips, pulsing.
 
 **Freeze While Riding** (`led_update_not_running`), when on, drops the front and
@@ -330,8 +352,7 @@ the bar; only a release that persists is worth showing.
 
 ## 7. Footpad strip and button LED
 
-- **Footpad strip** — rainbow. **Footpad LED Mode** currently offers only that.
-- **Button LED** — **Button LED Mode** selects `Rainbow` or `Battery`.
+Both have any of the patterns above, with a color of their own.
 
 Both go dark when the master LEDs On switch is off. The footpad strip follows
 ride/idle brightness and idle shutoff. The button uses status brightness and
