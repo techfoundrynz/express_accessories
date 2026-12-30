@@ -158,7 +158,7 @@ which highbeam lights.
   for the next real reversal.
 - The front and rear then blend into their new patterns over 0.4 s, as after any other
   change of pattern (`ext-esp_led-seg-blend`). Another color of the same pattern fades
-  instead, and the brake light and warnings do not wait for either.
+  instead. The brake light and warnings do not blend.
 - Direction resets to forward whenever the board is not riding, not mall-grabbed
   and not showing a charge.
 
