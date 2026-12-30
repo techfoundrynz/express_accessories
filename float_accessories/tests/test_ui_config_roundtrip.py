@@ -1,8 +1,7 @@
-"""Round-trip preservation of all 108 config parameters and per-control isolation."""
+"""Round-trip preservation of all 111 config parameters, color helpers, and LED Try."""
 import json
 from pathlib import Path
 import random
-import re
 import shutil
 import subprocess
 import sys
@@ -16,10 +15,22 @@ from test_boot_ui import function
 QML = (ROOT / "ui.qml.in").read_text(encoding="utf-8")
 
 EXTRACTED_FUNCS = (
+    "computeUnsavedLedHardware",
     "valuesEqual",
     "markDirty",
     "markControlLive",
     "paramVal",
+    "rgbToHsv",
+    "hsvToRgbInt",
+    "formatRgbHex",
+    "syncColorPicker",
+    "ledTrySelectedMode",
+    "ledTryStateName",
+    "ledTryModeName",
+    "buildLedTryCmd",
+    "sendLedTryNow",
+    "scheduleLedTryUpdate",
+    "stopLedTry",
     "applyConfigFromParams",
     "syncGnssBaudControl",
     "hbSlotsToArray",
@@ -39,14 +50,14 @@ EXTRACTED_FUNCS = (
 )
 
 
-def extract_presets(source):
-    start = source.index("property var stripPresets: [")
+def extract_array_prop(source, prop_decl, const_name):
+    start = source.index(prop_decl)
     lb = source.index("[", start)
     depth, end = 1, lb + 1
     while depth:
         depth += (source[end] == "[") - (source[end] == "]")
         end += 1
-    return "const stripPresets = " + source[lb:end] + ";\n"
+    return f"const {const_name} = " + source[lb:end] + ";\n"
 
 
 def sample_config(mode, rng=None):
@@ -128,7 +139,22 @@ def build_node_harness():
 
     lines = [
         "const assert = require('assert');",
+        "let fakeNow = 10000;",
+        "Date.now = () => fakeNow;",
         "let loadingConfig = false, loadedParams = {}, dirtyParams = {}, dirtyCount = 0, readConfig = false;",
+        "let savedLedEnabled = false, hasUnsavedLedHardwareChanges = false;",
+        "let statusTimeout = false;",
+        "let ledTryState = 0, ledTryActive = false, ledTrySecondsLeft = 0, ledTryLastSentMs = 0, ledTryPending = false;",
+        "Object.defineProperty(globalThis, 'ledTryCanStart', { get() { return !statusTimeout && savedLedEnabled && !hasUnsavedLedHardwareChanges; } });",
+        "Object.defineProperty(globalThis, 'ledTryDisabledReason', { get() {",
+        "  return statusTimeout ? 'Connect to the board to try effects.'",
+        "    : hasUnsavedLedHardwareChanges ? 'Save first to try'",
+        "    : !savedLedEnabled ? 'Enable LEDs in Settings and save to try.' : '';",
+        "} });",
+        "const sentCodes = [];",
+        "function sendCode(s) { sentCodes.push(s); }",
+        "const ledTryThrottleTimer = { running: false, interval: 200, start() { this.running = true; }, stop() { this.running = false; }, fire() { if (!this.running) return; this.running = false; if (ledTryPending && ledTryActive) sendLedTryNow(); } };",
+        "const ledTryCountdownTimer = { running: false, restart() { this.running = true; }, stop() { this.running = false; }, tick() { if (!this.running) return; if (!ledTryActive) { this.stop(); return; } if (ledTrySecondsLeft > 1) { ledTrySecondsLeft--; } else { stopLedTry(false); } } };",
         "let acceptTOS = false, ssbmsBleAddressA = 0, ssbmsBleAddressB = 0;",
         "let frontHbMode = 0, frontHbPos = [], frontHbMin = 0, frontHbMax = 1;",
         "let rearHbMode = 0, rearHbPos = [], rearHbMin = 0, rearHbMax = 1;",
@@ -148,20 +174,31 @@ def build_node_harness():
         "  updateParamDouble(k, v) { store[k] = v; },",
         "  updateParamEnum(k, v) { store[k] = v; },",
         "};",
+        "const ledColorFrontPicker = { colorValue: 0xFFFFFF, hue: 0, sat: 0 };",
+        "const ledColorRearPicker = { colorValue: 0xFF0000, hue: 0, sat: 100 };",
+        "const ledEffectColorPicker = { colorValue: 0xFF0000, hue: 0, sat: 100 };",
     ]
     for w in widgets_bool:
         lines.append(f"const {w} = {{ checked: false }};")
     for w in widgets_combo:
         lines.append(
-            f"const {w} = {{ _idx: 0, editText: '', get currentIndex() {{ return this._idx; }},"
+            f"const {w} = {{ _idx: 0, editText: '', model: [], get currentIndex() {{ return this._idx; }},"
             f" set currentIndex(v) {{ this._idx = v; this.value = v; }}, value: 0 }};"
         )
+    lines.append(
+        "ledMode.model = ["
+        "{text:'White/Red',value:0},{text:'Battery Meter',value:1},{text:'Cyan/Magenta',value:2},"
+        "{text:'Blue/Green',value:3},{text:'Yellow/Green',value:4},{text:'Rainbow Chase',value:5},"
+        "{text:'Strobe',value:6},{text:'Rave',value:7},{text:'Mullet',value:8},"
+        "{text:'Knight Rider',value:9},{text:'Felony',value:10},{text:'Custom Colors',value:11}];"
+    )
     for w in widgets_num:
         lines.append(f"const {w} = {{ value: 0 }};")
     for s in slots:
         lines.append(f"const {s} = {{ text: '' }};")
 
-    lines.append(extract_presets(QML))
+    lines.append(extract_array_prop(QML, "readonly property var ledHardwareParamKeys: [", "ledHardwareParamKeys"))
+    lines.append(extract_array_prop(QML, "property var stripPresets: [", "stripPresets"))
     for name in EXTRACTED_FUNCS:
         lines.append(function(QML, name))
     return "\n".join(lines) + "\n"
@@ -177,8 +214,8 @@ class UiConfigRoundtripTests(unittest.TestCase):
         result = subprocess.run([node, "-"], input=script.encode("utf-8"), capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode("utf-8", errors="replace"))
 
-    def test_load_save_preserves_all_108_params_defaults_extreme_and_random(self):
-        self.assertEqual(len(gen_conf.PARAMS), 108)
+    def test_load_save_preserves_all_111_params_defaults_extreme_and_random(self):
+        self.assertEqual(len(gen_conf.PARAMS), 111)
         rng = random.Random(20261231)
         datasets = [
             ("default", sample_config("default")),
@@ -186,16 +223,19 @@ class UiConfigRoundtripTests(unittest.TestCase):
             ("max", sample_config("max")),
         ] + [(f"random_{i}", sample_config("random", rng)) for i in range(10)]
 
-        # Also test non-step valid values (fractional amps/rate, non-multiple-of-5 speed, custom baud)
+        # Non-step valid values plus darker, off-preset, and black stored RGB colors
         tricky = sample_config("default")
         tricky["led_effect_speed"] = 113
+        tricky["led_color_front"] = 0x408020  # darker green (V = 0.5)
+        tricky["led_color_rear"] = 0x000000   # black (board displays as white, must not be rewritten)
+        tricky["led_effect_color"] = 0x123456 # arbitrary off-preset dark color
         tricky["led_brake_light_min_amps"] = -4.3
         tricky["log_rate"] = 12.75
         tricky["led_brightness"] = 0.333
         tricky["led_max_brightness"] = 0.777
         tricky["led_front_highbeam_min"] = 0.625
         tricky["led_front_highbeam_max"] = 0.875
-        tricky["led_front_highbeam_pos"] = -65025  # 0xFFFF01FF (non-contiguous byte slot)
+        tricky["led_front_highbeam_pos"] = -65025
         tricky["led_button_timing"] = 3
         tricky["gnss_baud"] = 100000
         tricky["bms_rs485_chip"] = 3
@@ -212,18 +252,27 @@ for (const [label, initial] of datasets) {
     assert.equal(dirtyCount, 0, label + ': dirtyCount after load');
     writeConfigToParams();
     const keys = Object.keys(initial);
-    assert.equal(keys.length, 108, label + ': param count');
+    assert.equal(keys.length, 111, label + ': param count');
     for (const k of keys) {
         assert.deepStrictEqual(store[k], initial[k], label + ' drifted on ' + k + ': got ' + store[k] + ', want ' + initial[k]);
     }
 }
+
+// Verify color conversion helpers preserve RGBW pure white at S=0% and round-trip full-strength hues
+assert.equal(hsvToRgbInt(0, 0), 0xFFFFFF);
+assert.equal(hsvToRgbInt(210, 0), 0xFFFFFF);
+assert.equal(hsvToRgbInt(0, 100), 0xFF0000);
+assert.equal(hsvToRgbInt(120, 100), 0x00FF00);
+assert.equal(hsvToRgbInt(240, 100), 0x0000FF);
+assert.equal(formatRgbHex(0x0040FF), '#0040FF');
+assert.equal(formatRgbHex(0), '#000000');
+const darkHsv = rgbToHsv(0x408020);
+assert.equal(darkHsv.s, 75);
 """
         self.run_node(script)
 
     def test_changing_each_control_changes_only_its_param(self):
-        # Every user-editable control in ui.qml.in mapped to its exact update action and param key(s).
         base = sample_config("default")
-        # Enable all strips and features so every strip control is active
         base["led_front_timing"] = 1
         base["led_rear_timing"] = 1
         base["led_status_timing"] = 1
@@ -253,14 +302,17 @@ for (const [label, initial] of datasets) {
             ("can_loop_delay", "canLoopFreq.value = 50; markDirty('can_loop_delay', 50);", 50),
             ("soc_type", "voltageCurveSoc.checked = true; floatPkgSoc.checked = false; markDirty('soc_type', 1);", 1),
             ("cell_type", "cellType.currentIndex = 4; markDirty('cell_type', 4);", 4),
-            # Lights Effects & Behavior
-            ("led_mode", "ledMode.currentIndex = 9; markDirty('led_mode', 9);", 9),
+            # Lights Effects, Custom Colors & Behavior
+            ("led_mode", "ledMode.currentIndex = 11; markDirty('led_mode', 11);", 11),
             ("led_mode_idle", "ledModeIdle.currentIndex = 7; markDirty('led_mode_idle', 7);", 7),
             ("led_mode_startup", "ledModeStartup.currentIndex = 5; markDirty('led_mode_startup', 5);", 5),
             ("led_mode_status", "ledModeStatus.currentIndex = 1; markDirty('led_mode_status', 1);", 1),
             ("led_mode_button", "ledModeButton.currentIndex = 1; markDirty('led_mode_button', 1);", 1),
             ("led_effect_speed", "ledEffectSpeedSlider.value = 145; markDirty('led_effect_speed', 145);", 145),
             ("led_color_theme", "ledColorTheme.currentIndex = 6; markDirty('led_color_theme', 6);", 6),
+            ("led_color_front", "ledColorFrontPicker.colorValue = 0x00FFFF; markDirty('led_color_front', 0x00FFFF);", 0x00FFFF),
+            ("led_color_rear", "ledColorRearPicker.colorValue = 0xFF6A00; markDirty('led_color_rear', 0xFF6A00);", 0xFF6A00),
+            ("led_effect_color", "ledEffectColorPicker.colorValue = 0x0040FF; markDirty('led_effect_color', 0x0040FF);", 0x0040FF),
             ("led_max_brightness", "ledMaxBrightnessSlider.value = 0.72; markDirty('led_max_brightness', 0.72);", 0.72),
             ("led_dim_on_highbeam_ratio", "ledDimOnHighbeamRatioSlider.value = 0.35; markDirty('led_dim_on_highbeam_ratio', 0.35);", 0.35),
             ("led_brake_light_enabled", "ledBrakeLightEnabled.checked = false; markDirty('led_brake_light_enabled', false);", False),
@@ -371,9 +423,126 @@ for (const k of Object.keys(base)) {
 """
         self.run_node(script)
 
+    def test_led_try_command_throttle_stop_timeout_disconnect_and_gating(self):
+        base = sample_config("default")
+        base["led_enabled"] = True
+        base["led_mode"] = 11
+        base["led_mode_idle"] = 9
+        base["led_mode_startup"] = 5
+        base["led_effect_speed"] = 100
+        base["led_color_theme"] = 0
+        base["led_color_front"] = 0xFFFFFF
+        base["led_color_rear"] = 0xFF0000
+        base["led_effect_color"] = 0xFF0000
+
+        script = build_node_harness() + f"const base = {json.dumps(base)};\n" + """
+const PFX = String.fromCharCode(102) + String.fromCharCode(1);
+store = Object.assign({}, base);
+applyConfigFromParams();
+const snapBefore = Object.assign({}, store);
+
+// 1. Exact decimal command format for Riding (mode 11)
+ledTryState = 0;
+assert.equal(ledTryCanStart, true);
+assert.equal(sendLedTryNow(), true);
+assert.equal(sentCodes.length, 1);
+assert.equal(sentCodes[0], PFX + '(led-try 11 100 0 16777215 16711680 16711680)');
+assert.equal(ledTryActive, true);
+assert.equal(ledTrySecondsLeft, 10);
+assert.equal(dirtyCount, 0, 'Try must never mark settings dirty');
+assert.deepStrictEqual(store, snapBefore, 'Try must never write to config');
+
+// 2. Resend throttle (~5/sec max, 200ms) + trailing flush + 10s countdown reset
+ledTryCountdownTimer.tick();
+ledTryCountdownTimer.tick();
+assert.equal(ledTrySecondsLeft, 8);
+
+fakeNow += 50; // within 200ms window
+ledEffectSpeedSlider.value = 135;
+scheduleLedTryUpdate();
+assert.equal(sentCodes.length, 1, 'throttled inside 200ms');
+assert.equal(ledTryThrottleTimer.running, true);
+assert.equal(ledTryThrottleTimer.interval, 150);
+
+fakeNow += 60; // still within 200ms window, update front color & theme
+ledColorTheme.currentIndex = 4;
+ledColorFrontPicker.colorValue = 0x00FFFF; // 65535
+scheduleLedTryUpdate();
+assert.equal(sentCodes.length, 1, 'still throttled inside 200ms');
+
+fakeNow += 90; // 200ms elapsed -> timer fires trailing flush with latest values
+ledTryThrottleTimer.fire();
+assert.equal(sentCodes.length, 2);
+assert.equal(sentCodes[1], PFX + '(led-try 11 135 4 65535 16711680 16711680)');
+assert.equal(ledTrySecondsLeft, 10, 'resend resets 10s countdown');
+
+// 3. Switch to Idle state (Knight Rider = 9) after >= 200ms sends immediately
+fakeNow += 250;
+ledTryState = 1;
+ledEffectColorPicker.colorValue = 0x0040FF; // 16639
+scheduleLedTryUpdate();
+assert.equal(sentCodes.length, 3);
+assert.equal(sentCodes[2], PFX + '(led-try 9 135 4 65535 16711680 16639)');
+
+// 4. Stop sends exact stop command and clears active state
+stopLedTry(true);
+assert.equal(sentCodes.length, 4);
+assert.equal(sentCodes[3], PFX + '(led-try -1 0 0 0 0 0)');
+assert.equal(ledTryActive, false);
+assert.equal(ledTrySecondsLeft, 0);
+
+// 5. End of 10 seconds resets button without sending stop
+fakeNow += 300;
+assert.equal(sendLedTryNow(), true);
+assert.equal(sentCodes.length, 5);
+for (let s = 0; s < 9; s++) {
+    ledTryCountdownTimer.tick();
+    assert.equal(ledTryActive, true);
+    assert.equal(ledTrySecondsLeft, 9 - s);
+}
+ledTryCountdownTimer.tick(); // 10th second -> ends
+assert.equal(ledTryActive, false);
+assert.equal(ledTrySecondsLeft, 0);
+assert.equal(sentCodes.length, 5, 'natural 10s end must not send stop');
+
+// 6. Disconnect resets button without sending anything
+fakeNow += 300;
+assert.equal(sendLedTryNow(), true);
+assert.equal(sentCodes.length, 6);
+statusTimeout = true;
+stopLedTry(false);
+assert.equal(ledTryActive, false);
+assert.equal(ledTrySecondsLeft, 0);
+assert.equal(sentCodes.length, 6, 'disconnect must not send stop');
+assert.equal(ledTryCanStart, false);
+assert.match(ledTryDisabledReason, /Connect/i);
+
+// 7. Gating: unsaved effect settings still allow Try; unsaved strip/enable changes say 'Save first to try'
+statusTimeout = false;
+markDirty('led_color_front', 0x00FF00);
+assert.equal(ledTryCanStart, true, 'unsaved color/effect edits must allow Try');
+
+markDirty('led_front_pin', 12);
+assert.equal(ledTryCanStart, false);
+assert.equal(ledTryDisabledReason, 'Save first to try');
+
+// Saved LEDs disabled -> disabled with clear reason; toggling led_enabled unsaved -> 'Save first to try'
+store = Object.assign({}, base, { led_enabled: false });
+applyConfigFromParams();
+assert.equal(ledTryCanStart, false);
+assert.match(ledTryDisabledReason, /Enable LEDs/i);
+markDirty('led_enabled', true);
+assert.equal(ledTryCanStart, false);
+assert.equal(ledTryDisabledReason, 'Save first to try');
+"""
+        self.run_node(script)
+
+        # Verify disconnect handler and page close hooks exist in ui.qml.in
+        self.assertIn("if (ledTryActive) stopLedTry(false)", QML)
+        self.assertIn("Component.onDestruction", QML)
+        self.assertIn("if (ledTryActive) stopLedTry(true)", QML)
+
     def test_save_requires_tos_acceptance_before_writing(self):
-        # Verify Save Config returns before saving when OW BMS TOS is not accepted,
-        # and Accept completes the deferred save while Cancel saves nothing.
         self.assertIn("pendingSaveAfterTos = true", QML)
         self.assertIn("termsPopup.open()", QML)
         self.assertIn("if (pendingSaveAfterTos)", QML)
