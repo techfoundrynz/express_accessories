@@ -13,48 +13,70 @@ Item {
     property string tabTitle: "Float Accessories"
     anchors.fill: parent
 
-    // ---- Theme (Dark & Light, all text pairs >= 4.5:1 WCAG AA) ----
+    // ---- Theme (VESC Tool 8.x palette when all keys exist; fallback palette on 7.00 and older) ----
     QtObject {
         id: theme
         readonly property color _bgProbe: Utility.getAppHexColor("darkBackground")
         readonly property bool dark: (typeof Utility.isDarkMode === "function")
             ? Utility.isDarkMode() : (_bgProbe.r < 0.5)
 
-        readonly property color winBg: dark ? "#2b2b2b" : "#efefef"
-        readonly property color pageBg: dark ? "#212121" : "#f5f5f5"
-        readonly property color cardBg: dark ? "#303030" : "#ffffff"
-        readonly property color cardBorder: dark ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(0, 0, 0, 0.16)
-        readonly property color surface2: dark ? "#3a3a3a" : "#ebebeb"
-        readonly property color inputBg: dark ? "#252525" : "#fafafa"
-        readonly property color inputBorder: dark ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(0, 0, 0, 0.28)
-        readonly property color btnBg: dark ? "#444444" : "#e0e0e0"
-        readonly property color btnHover: dark ? "#525252" : "#d3d3d3"
-        readonly property color divider: dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.10)
-        readonly property color trackOff: dark ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(0, 0, 0, 0.22)
+        readonly property var _vt8Names: [
+            "cardBackground", "raisedBackground", "wellBackground",
+            "titleText", "mutedText", "line", "lineStrong",
+            "accent", "accentFill", "accentText", "accentDim", "accentEdge",
+            "positive", "positiveText", "positiveDim",
+            "warning", "warningText", "warningDim", "warningEdge",
+            "danger", "dangerText", "dangerDim",
+            "infoText", "overlay"
+        ]
+        readonly property bool useVt8: {
+            for (var i = 0; i < _vt8Names.length; i++) {
+                var h = String(Utility.getAppHexColor(_vt8Names[i])).toLowerCase()
+                if (!h || h === "#ff0000" || h === "#ffff0000") return false
+            }
+            return true
+        }
 
-        readonly property color textPrimary: dark ? "#f2f2f2" : "#1a1a1a"
-        readonly property color textSecondary: dark ? "#c7c7c7" : "#474747"
-        readonly property color textMuted: dark ? "#a8a8a8" : "#595959"
+        readonly property color _posBase: useVt8 ? Utility.getAppHexColor("positive") : (dark ? "#5cd669" : "#14662a")
+        readonly property color _danBase: useVt8 ? Utility.getAppHexColor("danger") : (dark ? "#ff9591" : "#b01818")
 
-        // #c83f10 / #c23b0d achieve >= 5.0:1 with white button text
-        readonly property color accent: dark ? "#c83f10" : "#c23b0d"
-        readonly property color accentBright: dark ? "#f15922" : "#c23b0d"
-        readonly property color accentText: dark ? "#ff8e61" : "#b5350a"
-        readonly property color accentSoft: dark ? Qt.rgba(0.945, 0.349, 0.133, 0.20) : Qt.rgba(0.76, 0.23, 0.05, 0.13)
+        readonly property color winBg: useVt8 ? Utility.getAppHexColor("normalBackground") : (dark ? "#2b2b2b" : "#efefef")
+        readonly property color pageBg: useVt8 ? Utility.getAppHexColor("darkBackground") : (dark ? "#212121" : "#f5f5f5")
+        readonly property color cardBg: useVt8 ? Utility.getAppHexColor("cardBackground") : (dark ? "#303030" : "#ffffff")
+        readonly property color cardBorder: useVt8 ? Utility.getAppHexColor("line") : (dark ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(0, 0, 0, 0.16))
+        readonly property color surface2: useVt8 ? Utility.getAppHexColor("raisedBackground") : (dark ? "#3a3a3a" : "#ebebeb")
+        readonly property color inputBg: useVt8 ? Utility.getAppHexColor("wellBackground") : (dark ? "#252525" : "#fafafa")
+        // lineStrong is ~1.6:1 on cards; mutedText provides >= 3.1:1 UI boundary contrast across all four 8.x themes
+        readonly property color inputBorder: useVt8 ? Utility.getAppHexColor("mutedText") : (dark ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(0, 0, 0, 0.28))
+        readonly property color btnBg: useVt8 ? Utility.getAppHexColor("raisedBackground") : (dark ? "#444444" : "#e0e0e0")
+        readonly property color btnHover: useVt8 ? Utility.getAppHexColor("lightestBackground") : (dark ? "#525252" : "#d3d3d3")
+        readonly property color divider: useVt8 ? Utility.getAppHexColor("line") : (dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.10))
+        readonly property color trackOff: useVt8 ? Utility.getAppHexColor("mutedText") : (dark ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(0, 0, 0, 0.22))
 
-        readonly property color ok: dark ? "#5cd669" : "#14662a"
-        readonly property color okBg: dark ? Qt.rgba(0.36, 0.84, 0.41, 0.16) : Qt.rgba(0.08, 0.40, 0.16, 0.11)
-        readonly property color okBorder: dark ? Qt.rgba(0.36, 0.84, 0.41, 0.50) : Qt.rgba(0.08, 0.40, 0.16, 0.45)
+        readonly property color textPrimary: useVt8 ? Utility.getAppHexColor("titleText") : (dark ? "#f2f2f2" : "#1a1a1a")
+        readonly property color textSecondary: useVt8 ? Utility.getAppHexColor("lightText") : (dark ? "#c7c7c7" : "#474747")
+        readonly property color textMuted: useVt8 ? Utility.getAppHexColor("normalText") : (dark ? "#a8a8a8" : "#595959")
 
-        readonly property color warn: dark ? "#ffc233" : "#7d4d00"
-        readonly property color warnBg: dark ? Qt.rgba(1.0, 0.76, 0.20, 0.16) : Qt.rgba(0.72, 0.45, 0.0, 0.12)
-        readonly property color warnBorder: dark ? Qt.rgba(1.0, 0.76, 0.20, 0.50) : Qt.rgba(0.72, 0.45, 0.0, 0.45)
+        readonly property color accent: useVt8 ? Utility.getAppHexColor("accentFill") : (dark ? "#c83f10" : "#c23b0d")
+        readonly property color accentBright: useVt8 ? Utility.getAppHexColor("accent") : (dark ? "#f15922" : "#c23b0d")
+        readonly property color accentText: useVt8 ? Utility.getAppHexColor("accentText") : (dark ? "#ff8e61" : "#b5350a")
+        readonly property color accentSoft: useVt8 ? Utility.getAppHexColor("accentDim") : (dark ? Qt.rgba(0.945, 0.349, 0.133, 0.20) : Qt.rgba(0.76, 0.23, 0.05, 0.13))
+        readonly property color accentBorder: useVt8 ? Utility.getAppHexColor("accentEdge") : accent
 
-        readonly property color err: dark ? "#ff9591" : "#b01818"
-        readonly property color errBg: dark ? Qt.rgba(1.0, 0.48, 0.46, 0.14) : Qt.rgba(0.69, 0.09, 0.09, 0.10)
-        readonly property color errBorder: dark ? Qt.rgba(1.0, 0.58, 0.56, 0.52) : Qt.rgba(0.69, 0.09, 0.09, 0.42)
+        readonly property color ok: useVt8 ? Utility.getAppHexColor("positiveText") : (dark ? "#5cd669" : "#14662a")
+        readonly property color okBg: useVt8 ? Utility.getAppHexColor("positiveDim") : (dark ? Qt.rgba(0.36, 0.84, 0.41, 0.16) : Qt.rgba(0.08, 0.40, 0.16, 0.11))
+        readonly property color okBorder: useVt8 ? Qt.rgba(_posBase.r, _posBase.g, _posBase.b, dark ? 0.50 : 0.45) : (dark ? Qt.rgba(0.36, 0.84, 0.41, 0.50) : Qt.rgba(0.08, 0.40, 0.16, 0.45))
 
-        readonly property color link: dark ? "#6ec1ff" : "#0b5cad"
+        readonly property color warn: useVt8 ? Utility.getAppHexColor("warningText") : (dark ? "#ffc233" : "#7d4d00")
+        readonly property color warnBg: useVt8 ? Utility.getAppHexColor("warningDim") : (dark ? Qt.rgba(1.0, 0.76, 0.20, 0.16) : Qt.rgba(0.72, 0.45, 0.0, 0.12))
+        readonly property color warnBorder: useVt8 ? Utility.getAppHexColor("warningEdge") : (dark ? Qt.rgba(1.0, 0.76, 0.20, 0.50) : Qt.rgba(0.72, 0.45, 0.0, 0.45))
+
+        readonly property color err: useVt8 ? Utility.getAppHexColor("dangerText") : (dark ? "#ff9591" : "#b01818")
+        readonly property color errBg: useVt8 ? Utility.getAppHexColor("dangerDim") : (dark ? Qt.rgba(1.0, 0.48, 0.46, 0.14) : Qt.rgba(0.69, 0.09, 0.09, 0.10))
+        readonly property color errBorder: useVt8 ? Qt.rgba(_danBase.r, _danBase.g, _danBase.b, dark ? 0.52 : 0.42) : (dark ? Qt.rgba(1.0, 0.58, 0.56, 0.52) : Qt.rgba(0.69, 0.09, 0.09, 0.42))
+
+        readonly property color link: useVt8 ? Utility.getAppHexColor("infoText") : (dark ? "#6ec1ff" : "#0b5cad")
+        readonly property color modalOverlay: useVt8 ? Utility.getAppHexColor("overlay") : Qt.rgba(0, 0, 0, 0.55)
         readonly property int cardRadius: 14
         readonly property int ctrlRadius: 9
         readonly property int maxContentWidth: 680
@@ -133,7 +155,7 @@ Item {
         readonly property color bg: kind === "ok" ? theme.okBg : kind === "warn" ? theme.warnBg
             : kind === "err" ? theme.errBg : kind === "accent" ? theme.accentSoft : theme.surface2
         readonly property color bd: kind === "ok" ? theme.okBorder : kind === "warn" ? theme.warnBorder
-            : kind === "err" ? theme.errBorder : kind === "accent" ? theme.accent : theme.cardBorder
+            : kind === "err" ? theme.errBorder : kind === "accent" ? theme.accentBorder : theme.cardBorder
         radius: height / 2
         color: bg
         border.width: 1
@@ -372,7 +394,7 @@ Item {
                 color: delItem.isCurrent ? theme.accentSoft
                     : (delItem.highlighted || delItem.hovered || delItem.down) ? theme.surface2 : "transparent"
                 border.width: delItem.isCurrent ? 1 : 0
-                border.color: delItem.isCurrent ? theme.accent : "transparent"
+                border.color: delItem.isCurrent ? theme.accentBorder : "transparent"
             }
             contentItem: Text {
                 text: {
@@ -2254,7 +2276,7 @@ Item {
         id: confirmDialog
         modal: true
         focus: true
-        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+        Overlay.modal: Rectangle { color: theme.modalOverlay }
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
         width: Math.min(container.width - 24, 360)
@@ -2323,7 +2345,7 @@ Item {
         closePolicy: Popup.NoAutoClose
         modal: true
         focus: true
-        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+        Overlay.modal: Rectangle { color: theme.modalOverlay }
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
         width: Math.min(container.width - 24, 340)
@@ -2369,7 +2391,7 @@ Item {
         id: pubmotePairPopup
         modal: true
         focus: true
-        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+        Overlay.modal: Rectangle { color: theme.modalOverlay }
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
         width: Math.min(container.width - 24, 350)
@@ -2480,7 +2502,7 @@ Item {
         id: simPopup
         modal: true
         focus: true
-        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+        Overlay.modal: Rectangle { color: theme.modalOverlay }
         visible: false
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
@@ -2762,7 +2784,7 @@ Item {
         id: keySettingPopup
         modal: true
         focus: true
-        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+        Overlay.modal: Rectangle { color: theme.modalOverlay }
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
         width: Math.min(container.width - 24, 380)
@@ -2916,7 +2938,7 @@ Item {
         id: termsPopup
         modal: true
         focus: true
-        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+        Overlay.modal: Rectangle { color: theme.modalOverlay }
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
         width: Math.min(container.width - 24, 420)
@@ -3396,7 +3418,7 @@ Item {
         id: aboutDialog
         modal: true
         focus: true
-        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+        Overlay.modal: Rectangle { color: theme.modalOverlay }
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
         width: Math.min(container.width - 24, 420)
@@ -3455,7 +3477,7 @@ Item {
         id: updateDialog
         modal: true
         focus: true
-        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+        Overlay.modal: Rectangle { color: theme.modalOverlay }
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
         width: Math.min(container.width - 24, 420)
@@ -3542,7 +3564,7 @@ Item {
                             radius: 8
                             color: picked ? theme.accentSoft : "transparent"
                             border.width: picked ? 1 : 0
-                            border.color: picked ? theme.accent : "transparent"
+                            border.color: picked ? theme.accentBorder : "transparent"
                         }
 
                         contentItem: ColumnLayout {
@@ -4146,7 +4168,7 @@ Item {
                             readonly property bool active: activeConfigSection === modelData.idx
                             color: active ? theme.accentSoft : theme.surface2
                             border.width: 1
-                            border.color: active ? theme.accent : theme.cardBorder
+                            border.color: active ? theme.accentBorder : theme.cardBorder
 
                             Text {
                                 id: chipLbl
