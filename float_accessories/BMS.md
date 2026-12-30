@@ -15,23 +15,22 @@ Backend switching waits for the old worker to release its UART or BLE link; a
 timeout prevents starting a second owner.
 This backend selection is independent of the main integration setting.
 
-Both SSBMS transports share the protocol core in `lib/adapters/ssbms.lisp`
-(polling, decoding, publishing), which registers no backend. Each transport is a
-thin adapter that opens its link, installs its read function and registers its
-own backend ID: `ssbms-uart.lisp` and `ssbms-ble.lisp`. To drop one, remove its
-line from `lib/entry/bms.lisp` and its import in `float_accessories.lisp`; the
-core stays as long as either transport is kept.
+The SSBMS protocol core and both transports are in [`lib_ssbms`](../lib_ssbms/README.md)
+(polling, decoding, UART and BLE links). `lib/adapters/ssbms.lisp` connects them
+to this package: it checks the settings, publishes the values and registers one
+backend ID for each transport. To drop a transport, remove its section there, its
+line in `lib/entry/bms.lisp` and its import in `float_accessories.lisp`.
 
-SSBMS UART (`lib/adapters/ssbms-uart.lisp`) uses UART 1 at 115200 baud, 8 data bits, no parity, one stop bit. The
+SSBMS UART (`lib_ssbms/ssbms-uart.lisp`) uses UART 1 at 115200 baud, 8 data bits, no parity, one stop bit. The
 user confirmed its BLE module is a UART bridge using identical frames. Pin
 configuration must assign distinct RX/TX GPIOs. A GNSS configuration sharing
 UART 1, or using the global Lisp UART API for NMEA on any port, prevents SSBMS
 UART from starting. u-blox on a different UART is independent.
 
-SSBMS BLE (`lib/adapters/ssbms-ble.lisp`) uses the VESC Express LispBM GATT
+SSBMS BLE (`lib_ssbms/ssbms-ble.lisp`) uses the VESC Express LispBM GATT
 client, so it needs Express firmware with `ble-client-*` and the Bluetooth
 LispBM role set to Client (2) or Client and server (3); the built-in VESC Tool
-BLE service can stay enabled. Client access goes through `lib/ble-client.lisp`.
+BLE service can stay enabled. Client access goes through [`lib_ble_client`](../lib_ble_client/README.md).
 With a pinned BMS it actively scans for that
 address and address type only. With none pinned it stays idle until Scan is
 pressed; the picker lists local names containing SSBMS or XJBMS

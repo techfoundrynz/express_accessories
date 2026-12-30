@@ -149,7 +149,7 @@
             (start-log (get-config 'log-append-gnss) (get-config 'log-rate))
         })
     }{
-        (stop-log)
+        (sdlog-stop)
     })
 })
 
@@ -250,13 +250,13 @@
         (str-from-n hum-temp "%.2f")
         (str-from-n (get-bms-val 'bms-hum) "%.0f")
         (str-from-n (get-bms-val 'bms-temp-hum) "%.0f")
-        (str-from-n (if log-running 1 0) "%d")
+        (str-from-n (if sdlog-running 1 0) "%d")
         (str-from-n gnss-fix "%d")
         (str-from-n (to-float (min gnss-age-s 9999.0)) "%.1f")
         (str-from-n (gnss-hdop) "%.1f")
         (str-from-n (gnss-speed) "%.2f")
         (sysinfo 'hw-target)
-        (str-from-n (express-ble-role) "%d")
+        (str-from-n (blec-role) "%d")
     ) " "))
 
     (if (and (= (is-pubmote-connected) 1) pubmote-version-received) {

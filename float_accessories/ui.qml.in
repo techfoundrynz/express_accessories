@@ -2684,7 +2684,7 @@ Item {
                                 text: "Stop Logging"
 
                                 onClicked: {
-                                    sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(stop-log)");
+                                    sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(sdlog-stop)");
                                 }
                             }
                         }

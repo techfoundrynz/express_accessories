@@ -124,7 +124,7 @@
 })
 
 ; -1..1 -> -100..100 for an i8 field
-(defun pubmote-pct (x) (to-i (* (max -1.0 (min 1.0 x)) 100)))
+(defun pubmote-pct (x) (to-i (* (cond ((> x 1.0) 1.0) ((< x -1.0) -1.0) (t x)) 100)))
 
 ; ---- WiFi channel pinning ------------------------------------------------
 ; ESP-NOW needs both ends on one channel, so station mode gets pinned while the

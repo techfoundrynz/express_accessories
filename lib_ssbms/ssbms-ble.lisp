@@ -4,9 +4,10 @@
 ; VESC Express > Bluetooth > LispBM role Client (2) or Client and server (3).
 ; Same frames as UART: requests are written to ...0001 (without response when
 ; offered) and replies arrive as notifications on ...0002, possibly split at a
-; small MTU. Read-only; reuses the SSBMS core in ssbms.lisp under its own ID.
-; Scans, connects and events go through the shared client in ble-client.lisp
-; (owner 'ssbms), so other BLE client adapters can run alongside.
+; small MTU. Read-only; reuses the SSBMS core in ssbms.lisp.
+; Scans, connects and events go through the shared client of lib_ble_client
+; (owner 'ssbms), so other BLE client adapters can run alongside. The host defines
+; ssbms-ble-pinned, ssbms-ble-store, ssbms-ble-log and ssbms-ble-log-active.
 (def SSBMS-BLE-SCAN-MS 5000)
 (def SSBMS-BLE-CONNECT-MS 10000)
 (def SSBMS-BLE-SETUP-SECONDS 5.0)
@@ -33,14 +34,14 @@
 (def ssbms-ble-relink nil)
 
 ; The saved pin is not a live connection. Report each real setup phase to the
-; page and log it under BMS diagnostics; failures include the native status.
+; page and log it; failures include the native status.
 (defun ssbms-ble-progress (phase text) {
     (send-data (str-merge "ssbms-ble-progress " (str-from-n phase "%d") " " text))
-    (dbg DBG-BMS (str-merge "SSBMS BLE: " text))
+    (ssbms-ble-log nil (str-merge "SSBMS BLE: " text))
 })
 
 (defun ssbms-ble-failed (text) {
-    (dbg-warn (str-merge "SSBMS BLE: " text "; " (to-str (assoc blec-errors 'ssbms))))
+    (ssbms-ble-log t (str-merge "SSBMS BLE: " text "; " (to-str (assoc blec-errors 'ssbms))))
     (ssbms-ble-progress 0 text)
     nil
 })
@@ -70,7 +71,7 @@
     (loopwhile (and (not found) (< (+ i 1) size)) {
         (var len (bufget-u8 adv i))
         (if (= len 0) (setq i size) {
-            (var end (min size (+ i 1 len)))
+            (var end (if (< size (+ i 1 len)) size (+ i 1 len)))
             (var kind (bufget-u8 adv (+ i 1)))
             (if (or (= kind 8) (= kind 9))
                 (loopforeach name ssbms-ble-names
@@ -94,10 +95,6 @@
 
 (defun ssbms-ble-up () (and (ssbms-active) (blec-linked 'ssbms ssbms-ble-conn)))
 
-; The pinned peer in packed form, or nil to stay idle until explicit selection.
-(defun ssbms-ble-pinned ()
-    (blec-config-peer 'ssbms-ble-paired-address-a 'ssbms-ble-paired-address-b))
-
 ; From the page: scan for the picker at the worker's next opportunity.
 (defun ssbms-ble-interrupted () (or ssbms-ble-scan-requested ssbms-ble-relink))
 
@@ -106,29 +103,29 @@
     (var pinned (ssbms-ble-pinned))
     (if (and (eq mode 'link) (not pinned)) (return nil))
     (blec-reset 'ssbms)
-    (dbg DBG-BMS (if (eq mode 'list) "SSBMS BLE: picker scan started (5 s)" "SSBMS BLE: saved peer scan started (5 s)"))
+    (ssbms-ble-log nil (if (eq mode 'list) "SSBMS BLE: picker scan started (5 s)" "SSBMS BLE: saved peer scan started (5 s)"))
     (var result (blec-find 'ssbms SSBMS-BLE-SCAN-MS mode
         (fn (packed adv) {
             (var saved (and pinned (blec-bytes-eq packed pinned)))
             (var matched (if (eq mode 'link) saved (or saved (ssbms-ble-match-adv adv))))
-            (if (dbg-active DBG-BMS)
-                (dbg DBG-BMS (str-merge "SSBMS BLE: advertisement " (to-str packed)
+            (if (ssbms-ble-log-active)
+                (ssbms-ble-log nil (str-merge "SSBMS BLE: advertisement " (to-str packed)
                     " name " (or (blec-adv-name adv) "<unnamed>") " matched " (to-str matched) " data " (to-str adv))))
             matched
         }) ssbms-ble-interrupted "ssbms-found"))
-    (dbg DBG-BMS (str-merge "SSBMS BLE: scan finished; result " (to-str result) " error " (to-str (assoc blec-errors 'ssbms))))
+    (ssbms-ble-log nil (str-merge "SSBMS BLE: scan finished; result " (to-str result) " error " (to-str (assoc blec-errors 'ssbms))))
     (return result)
 })
 
 (defun ssbms-ble-request-scan ()
-    (if (and ssbms-ble-ready (bms-backend-active BMS-BACKEND-SSBMS-BLE))
+    (if (and ssbms-ble-ready (ssbms-active))
         (setq ssbms-ble-scan-requested t)
         (send-data "ssbms-scan-done -1")))
 
 ; Connect from the page: pin the BMS (0 0 forgets it), persist, and relink.
 ; Works with the backend stopped too, so a stale pin can always be forgotten.
 (defun ssbms-ble-select (a b)
-    (if (blec-select "ssbms-ble-selected" 'ssbms-ble-paired-address-a 'ssbms-ble-paired-address-b a b) {
+    (if (blec-select "ssbms-ble-selected" ssbms-ble-store a b) {
         (setq ssbms-ble-relink t)
         (if (and ssbms-ble-ready (ssbms-active))
             (ssbms-ble-progress (if (and (= a 0) (= b 0)) 0 1) (if (and (= a 0) (= b 0))
@@ -155,17 +152,17 @@
         (return nil)
     })
     (if (or (not (ssbms-active)) (ssbms-ble-interrupted)) (return nil))
-    (dbg DBG-BMS (str-merge "SSBMS BLE: peer " (to-str (ix peer 0)) " type " (to-str (ix peer 1))))
+    (ssbms-ble-log nil (str-merge "SSBMS BLE: peer " (to-str (ix peer 0)) " type " (to-str (ix peer 1))))
     (setq ssbms-ble-peer (blec-pack (ix peer 0) (ix peer 1)))
     (ssbms-ble-progress 2 "Connecting to BMS")
     (setq ssbms-ble-conn (or (blec-open-link 'ssbms peer SSBMS-BLE-CONNECT-MS) SSBMS-BLE-NO-CONN))
     (if (< ssbms-ble-conn 0) (return (ssbms-ble-failed "BLE connection failed; check BMS is awake and its phone app is disconnected")))
-    (dbg DBG-BMS (str-merge "SSBMS BLE: connected, handle " (str-from-n ssbms-ble-conn "%d")))
+    (ssbms-ble-log nil (str-merge "SSBMS BLE: connected, handle " (str-from-n ssbms-ble-conn "%d")))
     ; A 32-cell reply is 71 bytes. A small MTU is tolerated by reassembly.
     (ssbms-ble-progress 3 "Negotiating MTU")
     (setq ssbms-ble-mtu (blec-mtu 'ssbms ssbms-ble-conn SSBMS-BLE-SETUP-SECONDS))
     (if (not ssbms-ble-mtu) (return (ssbms-ble-failed "MTU exchange failed; retrying")))
-    (dbg DBG-BMS (str-merge "SSBMS BLE: MTU " (str-from-n ssbms-ble-mtu "%d")))
+    (ssbms-ble-log nil (str-merge "SSBMS BLE: MTU " (str-from-n ssbms-ble-mtu "%d")))
     (ssbms-ble-progress 4 "Discovering BMS service and characteristics")
     (var found (blec-service 'ssbms ssbms-ble-conn (fn (uuid) (blec-bytes-eq uuid ssbms-ble-svc-uuid))
         SSBMS-BLE-SETUP-SECONDS))
@@ -189,7 +186,7 @@
     })
     ; The app writes without response; fall back to acknowledged writes.
     (setq ssbms-ble-write-mode (if (!= (bitwise-and cmd-props 4) 0) 0 1))
-    (dbg DBG-BMS (str-merge "SSBMS BLE: handles cmd/rsp " (str-from-n ssbms-ble-cmd "%d") "/"
+    (ssbms-ble-log nil (str-merge "SSBMS BLE: handles cmd/rsp " (str-from-n ssbms-ble-cmd "%d") "/"
         (str-from-n ssbms-ble-rsp "%d") " write-mode " (str-from-n ssbms-ble-write-mode "%d")))
     (ssbms-ble-progress 5 "Enabling BMS notifications")
     (if (not (blec-notify 'ssbms ssbms-ble-conn chars ssbms-ble-rsp (ix (ix found 0) 2) SSBMS-BLE-SETUP-SECONDS))
@@ -213,7 +210,7 @@
             (if (and (eq (ix event 0) 'ble-notification) (= (ix event 1) ssbms-ble-rsp)
                      (= (ix event 2) 0)) {
                 (var data (ix event 3))
-                (var n (min 256 (buflen data)))
+                (var n (if (> (buflen data) 256) 256 (buflen data)))
                 ; Restart reassembly rather than overflow on a stray burst.
                 (if (> (+ ssbms-ble-used n) 256) (setq ssbms-ble-used 0))
                 (bufcpy ssbms-rx ssbms-ble-used data 0 n)
@@ -239,7 +236,9 @@
 
 (defunret ssbms-ble-init () {
     (if (not (ssbms-active)) (return nil))
-    (if (not (and (blec-usable "SSBMS BLE") (blec-start))) {
+    (var problem (blec-problem))
+    (if problem (ssbms-ble-log t (str-merge "SSBMS BLE: " problem)))
+    (if (or problem (not (blec-start))) {
         (ssbms-ble-progress 0 "Bluetooth client unavailable; check its role and reboot the Express")
         (return nil)
     })
@@ -251,7 +250,6 @@
 })
 
 (defun ssbms-ble-loop () {
-    (setq ssbms-source BMS-BACKEND-SSBMS-BLE)
     (if (ssbms-ble-init)
         (loop () (ssbms-active) {
             ; Unpaired backends do no background discovery. Only the picker
@@ -268,8 +266,9 @@
                 (send-data (str-merge "ssbms-scan-done " (str-from-n (ssbms-ble-scan 'list) "%d")))
             })
             (if (ssbms-ble-link) {
-                (dbg DBG-BMS "ssbms ble linked")
+                (ssbms-ble-log nil "ssbms ble linked")
                 (ssbms-begin)
+                (var linked ssbms-last-snapshot)
                 (var reported 0)
                 (var received nil)
                 ; ssbms-poll handles the 3 s stale window; give up after 10 s.
@@ -280,18 +279,18 @@
                         (setq reported (systime))
                     })
                     (ssbms-cycle)
-                    (if (and (not received) (bms-connected)) {
+                    (if (and (not received) (!= ssbms-last-snapshot linked) (ssbms-active)) {
                         (setq received t)
                         (ssbms-ble-progress 6 "BMS telemetry received")
                     })
                 })
-                (dbg DBG-BMS "ssbms ble lost")
+                (ssbms-ble-log nil "ssbms ble lost")
                 (ssbms-ble-progress 0 (if (ssbms-ble-interrupted) "BMS selection or scan changed"
                     "BMS link or telemetry lost; reconnecting"))
             })
             (ssbms-ble-drop)
             (ssbms-ble-report nil)
-            (bms-reset-status)
+            (ssbms-on-link nil)
             (setq ssbms-cell-count 0)
             (var started (systime))
             (loop () (and (ssbms-active) (not (ssbms-ble-interrupted))
@@ -310,8 +309,5 @@
     (setq ssbms-ble-ready nil)
     (ssbms-cleanup)
 })
-
-(bms-register BMS-BACKEND-SSBMS-BLE ssbms-ble-loop (fn () nil) ssbms-ble-cleanup
-    (fn (command value) nil) (fn () 0))
 
 @const-end
