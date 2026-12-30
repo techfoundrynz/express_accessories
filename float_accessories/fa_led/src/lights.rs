@@ -34,7 +34,6 @@ pub struct Look {
     pub effect: u8,
     pub palette: u8,
     pub speed: u8,
-    /// The tail length for FX_COMET and FX_LARSON
     pub value: u8,
     /// Length of one cycle in ms, however long the strip is. Replaces speed when not 0.
     pub cycle: u16,
@@ -150,7 +149,7 @@ const HIGHBEAM_PWM: i32 = 1;
 const HIGHBEAM_EMBEDDED: i32 = 2;
 
 /// Numbers of settings, as below
-pub const INTS: usize = 52;
+pub const INTS: usize = 51;
 pub const FLOATS: usize = 7;
 
 /// What one strip is set to show
@@ -176,8 +175,6 @@ pub struct Scene {
 pub struct Settings {
     /// Shown instead of the others, but not while riding. Front pattern -1 for none.
     pub trial: Scene,
-    /// Pixels
-    pub tail_length: i32,
     pub footpad: Choice,
     pub button: Choice,
     /// Segment of each strip, -1 when it has none
@@ -505,9 +502,6 @@ impl Lights {
             }
             if want.effect == FX_GAUGE || want.effect == FX_TURN {
                 want.value = value[strip];
-            }
-            if want.effect == FX_COMET || want.effect == FX_LARSON {
-                want.value = s.tail_length.clamp(1, 255) as u8;
             }
             if want.segment >= 0 && (self.resend || self.output.looks[strip] != want) {
                 self.output.looks[strip] = want;

@@ -193,7 +193,7 @@ class ConfigTests(unittest.TestCase):
         for name in "", "_idle", "_startup":
             both |= {"led_effect_speed" + name: speed, "led_color_theme" + name: theme}
         return self.wire(**{**both, "led_mode_footpad": 5, "led_mode_button": 5, "led_color_footpad": 0xFFFFFF,
-                            "led_color_button": 0xFFFFFF, "led_tail_length": 8, **values})
+                            "led_color_button": 0xFFFFFF, **values})
 
     def test_modes_of_older_versions(self):
         """Each mode becomes the patterns and colors that it was."""

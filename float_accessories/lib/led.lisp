@@ -18,7 +18,7 @@
 ; what led-try shows on the front and rear, or -1, and these, then the strips' segments
 ; and the others.
 (def led-shared-keys '(
-    led-tail-length led-mode-footpad led-color-footpad led-mode-button led-color-button
+    led-mode-footpad led-color-footpad led-mode-button led-color-button
 ))
 (def led-setting-keys '(
     led-status-type led-front-type led-rear-type led-footpad-type
@@ -148,6 +148,8 @@
             (if ps (dbg-line (list "led hb" name "pos" (to-str ps))))
         })
         (ext-esp_led-seg-def i pin type num off tim)
+        ; The tail of Comet and Knight Rider: two thirds of the strip
+        (ext-esp_led-seg-size i (min 255 (to-i (/ (* num 2) 3))))
         (if ps (overlay-def i ps))
         (setq seg-idx (+ seg-idx 1))
         i
@@ -251,8 +253,8 @@
 
 ; From the page: show other settings for 10 seconds, storing nothing. Not while riding.
 ; Front pattern -1 ends it. The LED loop does the work.
-(defun led-try (front front-color rear rear-color speed theme tail footpad footpad-color button button-color)
-    (setq led-try-next (list front front-color rear rear-color speed theme tail
+(defun led-try (front front-color rear rear-color speed theme footpad footpad-color button button-color)
+    (setq led-try-next (list front front-color rear rear-color speed theme
         footpad footpad-color button button-color)))
 
 (defun led-try-tick () {
@@ -302,16 +304,12 @@
         (if (!= (bitwise-and changes (shl 1 strip)) 0) {
             (var o (* strip 12))
             (var seg (bufget-u8 led-output (+ o 11)))
-            (var fx (bufget-u8 led-output (+ o 4)))
-            (var val (bufget-u8 led-output (+ o 7)))
             ; One call, not five: seg-look sets the whole appearance under a single
             ; lock acquisition in the lib.
-            (ext-esp_led-seg-look seg fx (bufget-u8 led-output (+ o 5))
+            (ext-esp_led-seg-look seg (bufget-u8 led-output (+ o 4)) (bufget-u8 led-output (+ o 5))
                 (bufget-u32 led-output o 'little-endian) (bufget-u8 led-output (+ o 6))
                 (bufget-u8 led-output (+ o 10)) (bufget-u16 led-output (+ o 8) 'little-endian))
-            (if (or (= fx FX-COMET) (= fx FX-LARSON))
-                (ext-esp_led-seg-size seg val)
-                (ext-esp_led-seg-fx-val seg val))
+            (ext-esp_led-seg-fx-val seg (bufget-u8 led-output (+ o 7)))
         }))
     (looprange side 0 2
         (if (!= (bitwise-and changes (shl 0x20 side)) 0) {

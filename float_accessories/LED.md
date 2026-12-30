@@ -172,14 +172,14 @@ their own, and use the speed and theme of whichever of the three is in force.
 |---|---|---|---|
 | 0 | Solid | one color | own |
 | 1 | Battery | battery gauge; Solid on the front and rear without battery data | red to green |
-| 2 | Comet | a dot with a tail, end to end | own |
+| 2 | Comet | a dot with a tail of two thirds of the strip, end to end | own |
 | 3 | Waves | slow overlapping waves | theme, or ocean |
 | 4 | Fire | flames | theme, or lava |
 | 5 | Rainbow | slow rainbow | theme, or RGBW |
 | 6 | Strobe | flashing | own |
 | 7 | Rave | fast rainbow | theme, or neon |
 | 8 | Sparkle | random pixels | own |
-| 9 | Knight Rider | a dot with a tail, there and back | own |
+| 9 | Knight Rider | the same, there and back | own |
 | 10 | Felony | alternating halves | red and blue |
 | 11 | Color Wipe | fills up, then empties | own |
 | 12 | Heartbeat | two pulses, then a pause | own |
@@ -194,8 +194,8 @@ not converted, so choose the patterns again after loading one.
 
 **Effect Speed** (25–200 %) changes the cycle time of patterns 2 to 12. It never makes
 more than three flashes a second, unless the pattern has more by itself: then it is not
-made faster. **Tail Length** is the LEDs in the tail of Comet and Knight Rider. None of
-these change the brake light, the status bar or a warning.
+made faster. It does not
+change the brake light, the status bar or a warning.
 
 Colors are shown at full strength, as brightness has settings of its own. Black counts
 as white, so a wrong value does not leave the board without lights.

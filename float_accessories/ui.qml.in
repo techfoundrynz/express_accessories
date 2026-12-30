@@ -1496,7 +1496,7 @@ Item {
         var scene = ledScenes[ledTryState]
         var values = []
         for (const light of [scene.front, scene.rear]) values.push(light.currentIndex, light.colorValue)
-        values.push(scene.speed, scene.colorTheme, ledTailLength.value)
+        values.push(scene.speed, scene.colorTheme)
         for (const light of [ledFootpad, ledButton]) values.push(light.currentIndex, light.colorValue)
         return "(led-try " + values.map(v => Math.round(v)).join(" ") + ")"
     }
@@ -1535,7 +1535,7 @@ Item {
         ledTryThrottleTimer.stop()
         ledTryCountdownTimer.stop()
         if (sendStopCmd && wasActive && !statusTimeout) {
-            sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(led-try -1 0 0 0 0 0 0 0 0 0 0)")
+            sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(led-try -1 0 0 0 0 0 0 0 0 0)")
         }
     }
 
@@ -2142,7 +2142,6 @@ Item {
             syncColorPicker(ledFootpad, rInt("led_color_footpad"))
             ledButton.currentIndex = rEnum("led_mode_button")
             syncColorPicker(ledButton, rInt("led_color_button"))
-            ledTailLength.value = rInt("led_tail_length")
             ledModeStatus.currentIndex = rEnum("led_mode_status")
             ledMallGrabEnabled.checked = rBool("led_mall_grab_enabled")
             ledBrakeLightEnabled.checked = rBool("led_brake_light_enabled")
@@ -4692,20 +4691,6 @@ Item {
                                     FaScene { id: ledIdle; visible: ledTryState === 1; suffix: "_idle" }
                                     FaScene { id: ledStartup; visible: ledTryState === 2; suffix: "_startup" }
 
-                                    FaSlider {
-                                        id: ledTailLength
-                                        visible: sceneShows(ledScenes[ledTryState], [2, 9])
-                                        label: "Tail length"
-                                        helpText: "LEDs in the tail of Comet and Knight Rider, on all strips and in all states."
-                                        from: 1; to: 30; stepSize: 1; value: 8
-                                        onUserMoved: function(v) { changed(v) }
-                                        onUserReleased: function(v) { changed(v) }
-                                        function changed(v) {
-                                            markDirty("led_tail_length", Math.round(v))
-                                            scheduleLedTryUpdate()
-                                        }
-                                    }
-
                                     FaButton {
                                         visible: ledTryState > 0
                                         compact: true
@@ -7202,7 +7187,6 @@ Item {
         mCustomConf.updateParamInt("led_color_footpad", paramVal("led_color_footpad", ledFootpad.colorValue))
         mCustomConf.updateParamEnum("led_mode_button", paramVal("led_mode_button", ledButton.currentIndex))
         mCustomConf.updateParamInt("led_color_button", paramVal("led_color_button", ledButton.colorValue))
-        mCustomConf.updateParamInt("led_tail_length", paramVal("led_tail_length", Math.round(ledTailLength.value)))
         mCustomConf.updateParamBool("led_enabled", paramVal("led_enabled", ledEnabled.checked))
         mCustomConf.updateParamBool("bms_enabled", paramVal("bms_enabled", bmsEnabled.checked))
         mCustomConf.updateParamEnum("bms_backend", paramVal("bms_backend", bmsBackend.currentIndex))

@@ -120,7 +120,7 @@ def build_node_harness():
         "integrationSelector", "bmsType", "cellType", "gnssType", "gnssBaudCombo",
     ]
     widgets_num = [
-        "ssbmsUartRxPin", "ssbmsUartTxPin", "ledTailLength",
+        "ssbmsUartRxPin", "ssbmsUartTxPin", 
         "ledBrakeLightMinAmps", "idleTimeout", "idleTimeoutShutoff",
         "ledBrightnessSlider", "ledBrightnessHighbeamSlider", "ledBrightnessIdleSlider",
         "ledBrightnessStatusSlider", "ledStatusPin", "ledStatusNum",
@@ -329,7 +329,6 @@ assert.equal(darkHsv.s, 75);
             ("led_color_footpad", "ledFootpad.colorValue = 255; markDirty('led_color_footpad', 255);", 255),
             ("led_mode_button", "ledButton.currentIndex = 1; markDirty('led_mode_button', 1);", 1),
             ("led_color_button", "ledButton.colorValue = 255; markDirty('led_color_button', 255);", 255),
-            ("led_tail_length", "ledTailLength.value = 4; markDirty('led_tail_length', 4);", 4),
             ("led_mode_status", "ledModeStatus.currentIndex = 1; markDirty('led_mode_status', 1);", 1),
             ("led_max_brightness", "ledMaxBrightnessSlider.value = 0.72; markDirty('led_max_brightness', 0.72);", 0.72),
             ("led_dim_on_highbeam_ratio", "ledDimOnHighbeamRatioSlider.value = 0.35; markDirty('led_dim_on_highbeam_ratio', 0.35);", 0.35),
@@ -460,7 +459,7 @@ ledTryState = 0;
 assert.equal(ledTryCanStart, true);
 assert.equal(sendLedTryNow(), true);
 assert.equal(sentCodes.length, 1);
-assert.equal(sentCodes[0], PFX + '(led-try 0 16777215 7 16711680 100 0 8 5 16777215 5 16777215)');
+assert.equal(sentCodes[0], PFX + '(led-try 0 16777215 7 16711680 100 0 5 16777215 5 16777215)');
 assert.equal(ledTryActive, true);
 assert.equal(ledTrySecondsLeft, 10);
 assert.equal(dirtyCount, 0, 'Try must never mark settings dirty');
@@ -488,7 +487,7 @@ assert.equal(sentCodes.length, 1, 'still throttled inside 200ms');
 fakeNow += 90; // 200ms elapsed -> timer fires trailing flush with latest values
 ledTryThrottleTimer.fire();
 assert.equal(sentCodes.length, 2);
-assert.equal(sentCodes[1], PFX + '(led-try 0 65535 7 16711680 135 4 8 5 16777215 5 16777215)');
+assert.equal(sentCodes[1], PFX + '(led-try 0 65535 7 16711680 135 4 5 16777215 5 16777215)');
 assert.equal(ledTrySecondsLeft, 10, 'resend resets 10s countdown');
 
 // 3. Switch to Idle state (Knight Rider = 9) after >= 200ms sends immediately
@@ -498,12 +497,12 @@ assert.equal(sceneName(ledScenes[1]), 'Knight Rider');
 ledIdle.front.colorValue = 0x0040FF; // 16639
 scheduleLedTryUpdate();
 assert.equal(sentCodes.length, 3);
-assert.equal(sentCodes[2], PFX + '(led-try 9 16639 9 16711680 100 0 8 5 16777215 5 16777215)');
+assert.equal(sentCodes[2], PFX + '(led-try 9 16639 9 16711680 100 0 5 16777215 5 16777215)');
 
 // 4. Stop sends exact stop command and clears active state
 stopLedTry(true);
 assert.equal(sentCodes.length, 4);
-assert.equal(sentCodes[3], PFX + '(led-try -1 0 0 0 0 0 0 0 0 0 0)');
+assert.equal(sentCodes[3], PFX + '(led-try -1 0 0 0 0 0 0 0 0 0)');
 assert.equal(ledTryActive, false);
 assert.equal(ledTrySecondsLeft, 0);
 

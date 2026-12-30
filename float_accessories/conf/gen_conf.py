@@ -346,8 +346,6 @@ PARAMS = [
      "Colors of Rainbow, Rave, Waves and Fire when idle."),
     ("led_color_theme_startup", "Color Theme Startup", (E, COLOR_THEMES), 0,
      "Colors of Rainbow, Rave, Waves and Fire during startup."),
-    ("led_tail_length", "Tail Length", (I, 1, 30, ""), 8,
-     "LEDs in the tail of Comet and Knight Rider."),
 ]
 
 GROUPS = [
@@ -368,7 +366,6 @@ GROUPS = [
                      "led_effect_speed_startup", "led_color_theme_startup",
                      "::sep::Other Strips", "led_mode_footpad", "led_color_footpad",
                      "led_mode_button", "led_color_button", "led_mode_status",
-                     "led_tail_length",
                      "::sep::Behavior", "led_mall_grab_enabled",
                      "led_brake_light_enabled", "led_brake_light_min_amps",
                      "idle_timeout", "idle_timeout_shutoff",
