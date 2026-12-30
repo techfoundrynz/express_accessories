@@ -246,10 +246,8 @@
     })
 })
 
-(defun refloat-control (jsy jsx bt-c bt-z is-rev) {
-    (can-cmd can-id
-        (str-replace (to-str (list jsy jsx bt-c bt-z is-rev)) "(" "(set-remote-state "))
-})
+(defun refloat-control (jsy jsx bt-c bt-z is-rev)
+    (can-send-stick can-id jsy jsx bt-c bt-z))
 
 (defun refloat-stop () {
     (lighting-release)

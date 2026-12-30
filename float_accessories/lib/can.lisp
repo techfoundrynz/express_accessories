@@ -98,6 +98,20 @@
     })
 })
 
+; The stick as the ESC wants it: 0 to 255, with 128 in the middle.
+(defun can-stick-byte (value) (to-i (max 0.0 (min 255.0 (* 128.0 (+ 1.0 value))))))
+
+; Sets the same input as set-remote-state, in one CAN frame: 0x800 is
+; CAN_PACKET_PROCESS_SHORT_BUFFER, 2 is "no reply", 35 is COMM_SET_CHUCK_DATA.
+; The acceleration and is-rev do not fit; the remote and Refloat use neither.
+; Do not send set-remote-state with can-cmd instead: it takes 9 frames, and for
+; each one the ESC pauses its Lisp. It also drops the input while its REPL is
+; busy, and for 0.5 s after a command from VESC Tool.
+(defun can-send-stick (id jsy jsx bt-c bt-z)
+    (if (>= id 0)
+        (can-send-eid (+ 0x800 id)
+            (list (can-local-id) 2 35 (can-stick-byte jsx) (can-stick-byte jsy) bt-c bt-z))))
+
 ; Standalone has no can-id, so ask the ESC its voltage is read from.
 (defun cells-can-id () (if (integration-selected) can-id esc-vin-id))
 

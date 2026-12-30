@@ -68,6 +68,10 @@
         (integration-receive test-telem))
 })
 (defun test-can-cmd (id code) (setq test-controls (+ test-controls 1)))
+; The frames sent with can-send-eid, oldest first: (id byte byte ...)
+(def test-frames nil)
+(defun can-send-eid (id data) (setq test-frames (append test-frames (list (cons id data)))))
+(defun can-local-id () 2)
 (defun get-bms-val (key) (if (eq key 'bms-soc) test-bms-soc -1))
 (defun expect (actual wanted) {
     (if (not (eq actual wanted)) {
