@@ -206,7 +206,7 @@ Item {
 
     component FaButton: Button {
         id: btn
-        property string variant: "default" // default | primary | danger | ghost
+        property string variant: "default" // default | primary | outline | danger | ghost
         property bool compact: false
         implicitHeight: compact ? 36 : 44
         leftPadding: compact ? 12 : 16
@@ -222,20 +222,23 @@ Item {
         readonly property color bgColor: {
             if (!btn.enabled) return theme.surface2
             if (btn.variant === "primary") return btn.down ? theme.accentBright : theme.accent
+            if (btn.variant === "outline") return (btn.down || btn.hovered) ? theme.accentSoft : "transparent"
             if (btn.variant === "danger") return theme.errBg
             if (btn.variant === "ghost") return btn.down ? theme.surface2 : "transparent"
             return btn.down ? theme.btnHover : theme.btnBg
         }
         readonly property color bdColor: {
             if (!btn.enabled) return theme.cardBorder
-            if (btn.variant === "primary") return theme.accent
+            if (btn.variant === "primary") return btn.visualFocus ? theme.accentBright : theme.accent
+            if (btn.variant === "outline") return (btn.down || btn.visualFocus) ? theme.accentBright : theme.accentText
             if (btn.variant === "danger") return theme.errBorder
-            if (btn.variant === "ghost") return "transparent"
-            return theme.cardBorder
+            if (btn.variant === "ghost") return btn.visualFocus ? theme.accentBright : "transparent"
+            return btn.visualFocus ? theme.accentBright : theme.cardBorder
         }
         readonly property color fgColor: {
             if (!btn.enabled) return theme.textMuted
             if (btn.variant === "primary") return "#ffffff"
+            if (btn.variant === "outline") return theme.accentText
             if (btn.variant === "danger") return theme.err
             if (btn.variant === "ghost") return theme.accentText
             return theme.textPrimary
@@ -244,7 +247,9 @@ Item {
         background: Rectangle {
             radius: theme.ctrlRadius
             color: btn.bgColor
-            border.width: btn.variant === "ghost" ? 0 : 1
+            border.width: btn.variant === "ghost" ? (btn.visualFocus ? 1.5 : 0)
+                : (btn.variant === "outline" && btn.enabled) ? ((btn.down || btn.visualFocus) ? 2 : 1.5)
+                : (btn.visualFocus ? 2 : 1)
             border.color: btn.bdColor
         }
         contentItem: Text {
@@ -2759,7 +2764,6 @@ Item {
 
             FaButton {
                 text: "Close Test Mode"
-                variant: "primary"
                 Layout.fillWidth: true
                 onClicked: simPopup.close()
             }
@@ -3452,7 +3456,6 @@ Item {
 
             FaButton {
                 text: "Close"
-                variant: "primary"
                 Layout.fillWidth: true
                 onClicked: aboutDialog.close()
             }
@@ -4360,7 +4363,7 @@ Item {
 
                             FaButton {
                                 Layout.fillWidth: true
-                                variant: "primary"
+                                variant: "outline"
                                 visible: !statusTimeout && !loggerRunning
                                 text: "Start Logging"
                                 onClicked: sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(start-log (get-config 'log-append-gnss) (get-config 'log-rate))")
@@ -4451,7 +4454,7 @@ Item {
                             subtitle: "Enable your installed accessories in Settings to configure them here."
                             FaButton {
                                 Layout.fillWidth: true
-                                variant: "primary"
+                                variant: "outline"
                                 text: "Open Settings"
                                 onClicked: tabBar.currentIndex = 2
                             }
@@ -4704,7 +4707,7 @@ Item {
                                     FaButton {
                                         id: ledTryButton
                                         Layout.fillWidth: true
-                                        variant: ledTryActive ? "danger" : "primary"
+                                        variant: ledTryActive ? "danger" : "outline"
                                         enabled: ledTryActive || ledTryCanStart
                                         text: ledTryActive
                                             ? ("Stop (" + ledTrySecondsLeft + "s)")
@@ -5623,6 +5626,7 @@ Item {
                                 FaButton {
                                     id: addStripBtn
                                     Layout.fillWidth: true
+                                    variant: "outline"
                                     visible: container.addedRoles.length < 5
                                     text: "+ Add Strip"
                                     onClicked: addStripMenu.popup(addStripBtn, 0, addStripBtn.height + 4)
@@ -5695,7 +5699,7 @@ Item {
 
                                 FaButton {
                                     Layout.fillWidth: true
-                                    variant: isPubmotePaired ? "danger" : "primary"
+                                    variant: isPubmotePaired ? "danger" : "outline"
                                     text: isPubmotePaired ? "Unpair Pubmote" : "Pair Pubmote"
                                     onClicked: {
                                         if (isPubmotePaired) {
@@ -5905,7 +5909,7 @@ Item {
                                     FaButton {
                                         id: ssbmsBleScanButton
                                         Layout.fillWidth: true
-                                        variant: "primary"
+                                        variant: "outline"
                                         text: ssbmsBleScanning ? "Scanning…" : "Scan for BMS"
                                         visible: !ssbmsBlePinned
                                         enabled: !ssbmsBleScanning && !dirtyParams.hasOwnProperty("bms_backend") && !dirtyParams.hasOwnProperty("bms_enabled")
@@ -5979,7 +5983,7 @@ Item {
                                                 compact: true
                                                 readonly property bool current: ssbmsBlePeerSaved(model.a, model.b)
                                                 readonly property bool linked: ssbmsBlePeerLinked(model.a, model.b)
-                                                variant: linked ? "default" : "primary"
+                                                variant: linked ? "default" : "outline"
                                                 text: ssbmsBleConnectText(model.a, model.b)
                                                 enabled: !linked && !ssbmsBleScanning && (!current || !ssbmsBleConnecting)
                                                 onClicked: sendCode(String.fromCharCode(102) + String.fromCharCode(1)
@@ -5999,7 +6003,7 @@ Item {
                                 FaButton {
                                     Layout.fillWidth: true
                                     visible: expressBleClientMissing
-                                    variant: "primary"
+                                    variant: "outline"
                                     text: expressBleRole === 1 ? "Set Role to Client & Server" : "Set Role to Client"
                                     onClicked: {
                                         sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(express-ble-enable-client)")
