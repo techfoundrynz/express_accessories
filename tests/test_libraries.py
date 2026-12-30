@@ -36,6 +36,9 @@ class LibraryTests(unittest.TestCase):
                                     text=True, errors="replace", capture_output=True, timeout=30)
             self.assertIn("SUCCESS", result.stdout, (result.stdout + result.stderr)[-4000:])
 
+    def test_ble_client(self):
+        self.run_example("lib_ble_client")
+
     def test_pubmote(self):
         self.run_example("lib_pubmote")
 

@@ -254,7 +254,7 @@
         (str-from-n (gnss-hdop) "%.1f")
         (str-from-n (gnss-speed) "%.2f")
         (sysinfo 'hw-target)
-        (str-from-n (express-ble-role) "%d")
+        (str-from-n (blec-role) "%d")
     ) " "))
 
     (if (and (= (is-pubmote-connected) 1) pubmote-version-received) {

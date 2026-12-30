@@ -15,7 +15,7 @@
 ;   peer disconnects, its mailbox overflows or the firmware drops an event.
 ;
 ; Owners are adapter symbols, such as 'ssbms. Requires LispBM role Client (2) or
-; Client and server (3); callers check (express-ble-role) first.
+; Client and server (3); callers check (blec-problem) first.
 (def BLEC-NONE 65535)
 (def BLEC-BOX-MAX 64)
 (def blec-started nil)
@@ -121,20 +121,23 @@
     (eq blec-started t)
 })
 
-; t when the client really works. The config role alone is not enough: a role
-; saved but not yet applied by a reboot reads as Client while the client
-; extensions still only raise errors.
-(defun blec-usable (tag)
+; VESC Express "Bluetooth Mode LBM" (saved value): 0 Disabled, 1 Server,
+; 2 Client, 3 Client & Server; -1 when the firmware has no such setting.
+(defun blec-role () {
+    (var role (trap (conf-get 'ble-mode-lbm)))
+    (if (and (eq (ix role 0) 'exit-ok) (number? (ix role 1))) (ix role 1) -1)
+})
+
+; nil when the client really works, else what to do. The config role alone is
+; not enough: a role saved but not yet applied by a reboot reads as Client while
+; the client extensions still only raise errors.
+(defun blec-problem ()
     (cond
-        ((< (express-ble-role) 2) {
-            (dbg-warn (str-merge tag ": set Express BLE LispBM role to Client or Client and server"))
-            nil
-        })
-        ((not (eq (car (trap (ble-client-dropped))) 'exit-ok)) {
-            (dbg-warn (str-merge tag ": reboot the VESC Express to start the Bluetooth client"))
-            nil
-        })
-        (t t)))
+        ((< (blec-role) 2)
+            "set Express BLE LispBM role to Client or Client and server")
+        ((not (eq (car (trap (ble-client-dropped))) 'exit-ok))
+            "reboot the VESC Express to start the Bluetooth client")
+        (t nil)))
 
 ; Register an owner. alive is polled by the waits below; nil stops them.
 (defun blec-open (owner alive) (atomic
@@ -287,7 +290,7 @@
     (loopwhile (< (+ i 1) size) {
         (var len (bufget-u8 adv i))
         (if (= len 0) (return nil))
-        (var end (min size (+ i 1 len)))
+        (var end (if (< size (+ i 1 len)) size (+ i 1 len)))
         (if (and (or (= (bufget-u8 adv (+ i 1)) 8) (= (bufget-u8 adv (+ i 1)) 9)) (> end (+ i 2))) {
             (var name (bufcreate (- end i 1)))
             (bufcpy name 0 adv (+ i 2) (- end i 2))
@@ -298,7 +301,7 @@
     (return nil)
 })
 
-; Peer address as stored in two config ints: address bytes 0-5, address type,
+; Peer address as stored in two ints: address bytes 0-5, address type,
 ; then 1 when paired, read big-endian as int32 at offsets 0 and 4.
 (defun blec-pack (address type) {
     (var packed (bufcreate 8))
@@ -308,11 +311,11 @@
     packed
 })
 
-; The paired peer from two config keys in packed form, or nil.
-(defun blec-config-peer (key-a key-b) {
+; The paired peer from its two stored ints in packed form, or nil.
+(defun blec-saved-peer (a b) {
     (var packed (bufcreate 8))
-    (bufset-i32 packed 0 (get-config key-a))
-    (bufset-i32 packed 4 (get-config key-b))
+    (bufset-i32 packed 0 a)
+    (bufset-i32 packed 4 b)
     (if (= (bufget-u8 packed 7) 1) packed nil)
 })
 
@@ -322,12 +325,10 @@
     found
 })
 
-; Persist a paired peer (0 0 forgets it) and reply "<tag> 1|0 a b". t when
-; the write stuck: set-config refuses writes in test mode.
-(defun blec-select (tag key-a key-b a b) {
-    (set-config key-a a)
-    (set-config key-b b)
-    (var ok (and (= (get-config key-a) a) (= (get-config key-b) b) (ext-facfg-store)))
+; Persist a paired peer (0 0 forgets it) with (store a b) and reply
+; "<tag> 1|0 a b". t when store returned t.
+(defun blec-select (tag store a b) {
+    (var ok (store a b))
     (send-data (str-merge tag (if ok " 1 " " 0 ") (str-from-n a "%d") " " (str-from-n b "%d")))
     ok
 })

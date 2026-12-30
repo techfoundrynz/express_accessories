@@ -31,7 +31,7 @@ UART from starting. u-blox on a different UART is independent.
 SSBMS BLE (`lib/adapters/ssbms-ble.lisp`) uses the VESC Express LispBM GATT
 client, so it needs Express firmware with `ble-client-*` and the Bluetooth
 LispBM role set to Client (2) or Client and server (3); the built-in VESC Tool
-BLE service can stay enabled. Client access goes through `lib/ble-client.lisp`.
+BLE service can stay enabled. Client access goes through [`lib_ble_client`](../lib_ble_client/README.md).
 With a pinned BMS it actively scans for that
 address and address type only. With none pinned it stays idle until Scan is
 pressed; the picker lists local names containing SSBMS or XJBMS

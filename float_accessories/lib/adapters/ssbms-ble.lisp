@@ -96,7 +96,14 @@
 
 ; The pinned peer in packed form, or nil to stay idle until explicit selection.
 (defun ssbms-ble-pinned ()
-    (blec-config-peer 'ssbms-ble-paired-address-a 'ssbms-ble-paired-address-b))
+    (blec-saved-peer (get-config 'ssbms-ble-paired-address-a) (get-config 'ssbms-ble-paired-address-b)))
+
+; t when the write stuck: set-config refuses writes in test mode.
+(defun ssbms-ble-store (a b) {
+    (set-config 'ssbms-ble-paired-address-a a)
+    (set-config 'ssbms-ble-paired-address-b b)
+    (and (= (get-config 'ssbms-ble-paired-address-a) a) (= (get-config 'ssbms-ble-paired-address-b) b) (ext-facfg-store))
+})
 
 ; From the page: scan for the picker at the worker's next opportunity.
 (defun ssbms-ble-interrupted () (or ssbms-ble-scan-requested ssbms-ble-relink))
@@ -128,7 +135,7 @@
 ; Connect from the page: pin the BMS (0 0 forgets it), persist, and relink.
 ; Works with the backend stopped too, so a stale pin can always be forgotten.
 (defun ssbms-ble-select (a b)
-    (if (blec-select "ssbms-ble-selected" 'ssbms-ble-paired-address-a 'ssbms-ble-paired-address-b a b) {
+    (if (blec-select "ssbms-ble-selected" ssbms-ble-store a b) {
         (setq ssbms-ble-relink t)
         (if (and ssbms-ble-ready (ssbms-active))
             (ssbms-ble-progress (if (and (= a 0) (= b 0)) 0 1) (if (and (= a 0) (= b 0))
@@ -239,7 +246,9 @@
 
 (defunret ssbms-ble-init () {
     (if (not (ssbms-active)) (return nil))
-    (if (not (and (blec-usable "SSBMS BLE") (blec-start))) {
+    (var problem (blec-problem))
+    (if problem (dbg-warn (str-merge "SSBMS BLE: " problem)))
+    (if (or problem (not (blec-start))) {
         (ssbms-ble-progress 0 "Bluetooth client unavailable; check its role and reboot the Express")
         (return nil)
     })

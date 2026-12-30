@@ -36,7 +36,7 @@
 (import "lib/utils.lisp" 'utils)
 (import "lib/settings-vars.lisp" 'settings-vars)
 (import "lib/settings.lisp" 'settings)
-(import "lib/ble-client.lisp" 'ble-client)
+(import "../lib_ble_client/ble-client.lisp" 'ble-client)
 ; bms
 (import "lib/bms-vars.lisp" 'bms-vars)
 (import "lib/bms.lisp" 'bms)
