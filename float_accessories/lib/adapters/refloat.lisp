@@ -241,28 +241,40 @@
     (if (>= can-id 0) {
         (refloat-send can-id (list (assoc refloat-cmds 'COMMAND_GET_ALLDATA) 3))
         (poll-refloat-brightness)
+        (refloat-send-horn)
         (if (and refloat-humidity (= (get-config 'humidity-enabled) 1))
             (refloat-send can-id (list (assoc refloat-cmds 'COMMAND_HUMIDITY) (to-byte hum))))
     })
 })
 
-; The horn: a tone from the motor while bt-z is pressed. The ESC runs this by itself
-; and reads bt-z there, so the tone also ends when the link or this Express fails.
-; It ends after 2 s, and near full duty, where it would cost torque. Volume 0 is
-; repeated because the ESC refuses it during a fault. Channel 0 is Refloat's own.
+; The horn: a tone from the motor while bt-z is pressed. The ESC gets this function once,
+; and each press only calls it. It reads bt-z itself, so the tone also ends when the link
+; or this Express fails. It ends after 2 s, and near full duty, where it would cost torque.
+; Volume 0 is repeated because the ESC refuses it during a fault. Channel 0 is Refloat's own.
 ; In two parts, as a string in the source can have at most 255 characters.
-(def refloat-horn-a "(spawn (fn () (let ((t0 (systime))) {
+(def refloat-horn-a "(defun fa-horn () (spawn (fn () (let ((t0 (systime))) {
 (foc-play-tone 1 600 2.0)
 (loopwhile (and (< (secs-since t0) 2.0) (< (abs (get-duty)) 0.75) ")
 (def refloat-horn-b "(let ((r (get-remote-state))) (and (= (ix r 3) 1) (< (ix r 5) 0.3)))) (sleep 0.02))
-(loopwhile (not (foc-play-tone 1 600 0.0)) (sleep 0.02))})))")
+(loopwhile (not (foc-play-tone 1 600 0.0)) (sleep 0.02))}))))")
+(def refloat-horn-sent nil)
 (def refloat-horn-on nil)
+
+; Again after each start of the ESC or of Refloat, which begins in state 0. Not while the
+; queries of can-loop wait, because the ESC takes one command at a time.
+(defun refloat-send-horn ()
+    (if (and (vehicle-fresh) (!= state 0)) {
+        (if (not (or refloat-horn-sent need-fetch-cells need-fetch-limits)) {
+            (setq refloat-horn-sent t)
+            (can-cmd can-id (str-merge refloat-horn-a refloat-horn-b))
+        })
+    } (setq refloat-horn-sent nil)))
 
 (defun refloat-control (jsy jsx bt-c bt-z is-rev) {
     (can-send-stick can-id jsy jsx bt-c bt-z)
     (var on (= bt-z 1))
     (if (and on (not refloat-horn-on) (>= can-id 0))
-        (can-cmd can-id (str-merge refloat-horn-a refloat-horn-b)))
+        (can-cmd can-id "(fa-horn)"))
     (setq refloat-horn-on on)
 })
 
