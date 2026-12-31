@@ -115,9 +115,21 @@
 (expect (ix sends 0) (list pubmote-remote-mac [101 0 0 4 210 9 13 80 40 20 70] nil))
 (pubmote-process-packet lights-request t)
 (expect (ix sends 0) (list nil [101 0 0 4 210 9 13 80 40 20 70] t))
-(setq pubmote-on-lights (fn (mask values ride idle status) nil))
+; BMS page: 255 asks for the summary, anything else for the cells from there on.
+(defun ask-bms (from ble) {
+    (setq sends nil)
+    (var data [152 0 0 4 210 0])
+    (bufset-u8 data 5 from)
+    (pubmote-process-packet data ble)
+    (if sends (ix sends 0) nil)
+})
+(expect (ask-bms 255 nil) nil)
+(setq pubmote-get-bms (fn (from) (if (= from 255) '(20 71 76 8141 -20 3846 4084 27 -128) (if (< from 20) '(3846 36852) nil))))
+(expect (ask-bms 255 nil) (list pubmote-remote-mac [102 0 0 4 210 20 71 76 31 205 255 236 15 6 15 244 27 128] nil))
+(expect (ask-bms 18 t) (list nil [103 0 0 4 210 18 15 6 143 244] t))
+(expect (ask-bms 20 nil) (list pubmote-remote-mac [103 0 0 4 210 20] nil))
 (setq sends nil)
-(pubmote-process-packet lights-request nil)
+(pubmote-process-packet [152 0 0 4 210] nil)
 (expect sends nil)
 ; A send that is not acknowledged is reported like one that fails.
 (def warnings 0)

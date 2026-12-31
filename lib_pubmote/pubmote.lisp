@@ -20,6 +20,7 @@
 ;   vehicle-type      PUBMOTE_VEHICLE_* reported to the remote
 ;   on-control        input from the remote
 ;   on-lights         reads or changes the lights
+;   get-bms           returns the values of the BMS, or cell voltages
 ;   get-telemetry     returns the 17-element telemetry list
 ;   send-msg          user-visible message; falls back to print
 ;   get/set/save-config   config access, see keys below
@@ -41,6 +42,7 @@
     (setq pubmote-vehicle-type (pubmote-opt opts 'vehicle-type PUBMOTE_VEHICLE_UNSPECIFIED))
     (setq pubmote-on-control (pubmote-opt opts 'on-control nil))
     (setq pubmote-on-lights (pubmote-opt opts 'on-lights nil))
+    (setq pubmote-get-bms (pubmote-opt opts 'get-bms nil))
     (setq pubmote-get-telemetry (pubmote-opt opts 'get-telemetry nil))
     (setq pubmote-send-msg-cb (pubmote-opt opts 'send-msg nil))
     (setq pubmote-get-config (pubmote-opt opts 'get-config nil))
@@ -298,6 +300,33 @@
         })
     }))
 
+; BMS page of the remote. It asks for the summary (255) or for the cells from
+; an index on. One request gets one packet, short enough for its receive buffer.
+(defun pubmote-handle-bms (data is-ble)
+    (if (and pubmote-get-bms (>= (buflen data) 6)) {
+        (pubmote-reset-last-activity-time)
+        (var from (bufget-u8 data 5))
+        (var values (pubmote-get-bms from))
+        (var tmpbuf (bufcreate (if (= from 255) 18 (+ 6 (* 2 (length values))))))
+        (bufset-i32 tmpbuf 1 (pubmote-get-cfg 'pubmote-secret-code))
+        (if (= from 255) {
+            (bufset-u8 tmpbuf 0 PUBMOTE_CMD_BMS_STATE)
+            (looprange i 0 3 (bufset-u8 tmpbuf (+ 5 i) (ix values i)))
+            (looprange i 3 7 (bufset-i16 tmpbuf (+ 2 (* 2 i)) (ix values i)))
+            (looprange i 7 9 (bufset-i8 tmpbuf (+ 9 i) (ix values i)))
+        } {
+            (bufset-u8 tmpbuf 0 PUBMOTE_CMD_BMS_CELLS)
+            (bufset-u8 tmpbuf 5 from)
+            (var at 6)
+            (loopforeach value values {
+                (bufset-u16 tmpbuf at value)
+                (setq at (+ at 2))
+            })
+        })
+        (pubmote-send-packet (if is-ble '() pubmote-remote-mac) tmpbuf is-ble)
+        (free tmpbuf)
+    }))
+
 (defun pubmote-process-packet (data is-ble) {
     (var cmd (bufget-u8 data 0))
 
@@ -328,6 +357,7 @@
         })
 
         ((= cmd PUBMOTE_CMD_LIGHTS) (pubmote-handle-lights data is-ble))
+        ((= cmd PUBMOTE_CMD_BMS) (pubmote-handle-bms data is-ble))
 
         (t {
             ; Gated: an unpaired remote nearby sends these at input rate and an ungated log floods the console.

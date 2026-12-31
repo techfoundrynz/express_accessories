@@ -39,6 +39,7 @@
         (if (!= (bitwise-and flags 0xA00) 0) 1 0)
         (!= (bitwise-and flags 0x80) 0) (!= (bitwise-and flags 1) 0) nil charging)
     (bms-publish-info ssbms-source 'charge-state (if allowed 1 0))
+    (bms-publish-info ssbms-source 'balancing (!= (bitwise-and flags 0x800000) 0))
     (bms-mark-received ssbms-source)
     (bms-broadcast ssbms-source charging (!= (bitwise-and flags 0x800000) 0) allowed)
 })

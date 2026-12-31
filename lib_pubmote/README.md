@@ -153,6 +153,22 @@ Return a list with the state after the change:
 
 A lost answer makes the remote ask again with the same values, up to five times within half a second. So return nil while a change still has to be confirmed.
 
+## BMS
+
+The remote has a page for the values of a BMS. It calls `get-bms` once per second while it is open, with 255 or with a cell index. For 255 return a list of whole numbers:
+
+| # | Value |
+| --- | --- |
+| 0 | Number of cells, 0 without a BMS |
+| 1 | Sum of: 1 the values are fresh, 2 charging, 4 balancing, 8 temperature fault, 16 empty, 32 overcharged, 64 the current is known |
+| 2 | State of charge in percent |
+| 3 | Pack voltage in 0.01 V |
+| 4 | Current in 0.1 A, negative while charging |
+| 5, 6 | Lowest and highest cell in mV |
+| 7, 8 | Hottest cell and the BMS itself in °C, -128 if unknown |
+
+For an index return the voltages of the cells from there on in mV, 24 at most. Add 32768 for a cell that is balancing.
+
 ## Functions
 
 | Function | Use |

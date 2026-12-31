@@ -151,6 +151,10 @@ and pairing (4); unsupported commands return nil. SSBMS advertises no write
 capabilities. Protocol branches remain in adapters rather than settings, vehicle
 state or the CAN loop.
 
+The **BMS** page of the Pubmote remote reads the same values with `remote-bms`
+in `lib/bms.lisp`: a summary, or the voltages of up to 24 cells per request.
+Without a backend it shows a VESC BMS on the CAN bus. It cannot change anything.
+
 The native code is part of the Rust crate in `native/`: `src/protocol.rs` (XMODEM
 CRC, read-frame building, stream validation, FM/OW checksum and marker scanning)
 and `src/bms.rs` (checked Lisp wrappers and CAN float encoding). It is in the same
