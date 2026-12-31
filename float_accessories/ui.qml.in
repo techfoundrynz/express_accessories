@@ -2466,6 +2466,8 @@ Item {
     property var boardTones: [null, null]       // {name, volume, events}: horn, startup
     property var boardTonesRead: [false, false]
     property string tonePlaying: ""
+    // For a tone that is not in a slot
+    readonly property real tonePreviewVolume: boardTones[0] ? boardTones[0].volume : 2
     property var toneImport: null               // {notes, length}: the MIDI file in the dialog
     readonly property var tonePresets: makeTonePresets()
     readonly property var toneCatalog: tonePresets.concat(toneLibrary)
@@ -2876,14 +2878,14 @@ Item {
                     enabled: !statusTimeout && integrationConnected && !!toneImportDialog.fitted
                     variant: tonePlaying === "import" ? "outline" : "default"
                     text: tonePlaying === "import" ? "Stop" : "Play"
-                    onClicked: playTone("import", { name: "", events: toneImportDialog.fitted.events }, 2)
+                    onClicked: playTone("import", { name: "", events: toneImportDialog.fitted.events }, tonePreviewVolume)
                 }
                 FaButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     variant: "primary"
                     enabled: !!toneImportDialog.fitted
-                    text: "Save"
+                    text: "Add"
                     onClicked: {
                         var events = toneImportDialog.fitted.events
                         var already = findTone(events) >= 0
@@ -7049,13 +7051,13 @@ Item {
                                     : (!boardTonesRead[0] || !boardTonesRead[1])
                                         ? "Reading tones from the board…"
                                         : !integrationConnected
-                                            ? "Refloat is not connected. Changes save to the board immediately, but Play needs the ESC connected."
+                                            ? "Refloat is not connected. Changes save to the board immediately, but Play needs Refloat."
                                             : "Tone and volume changes save to the board immediately."
                             }
 
                             FaCard {
                                 title: "Horn"
-                                subtitle: "Sounds from the motor while you hold the second button of the remote. On a Pubmote, set the double press action to Horn."
+                                subtitle: "Sounds from the motor while you hold the second button of the remote. On a Pubmote, set Double-press action to Horn (hold), then press twice and hold."
                                 FaToneSlot { slot: 0 }
                             }
 
@@ -7137,15 +7139,17 @@ Item {
 
                                             FaButton {
                                                 compact: true
+                                                implicitHeight: 44
                                                 Layout.minimumWidth: 56
                                                 enabled: !statusTimeout && integrationConnected
                                                 variant: toneItem.playing ? "outline" : "default"
                                                 text: toneItem.playing ? "Stop" : "Play"
-                                                onClicked: playTone(toneItem.playId, modelData, 2)
+                                                onClicked: playTone(toneItem.playId, modelData, tonePreviewVolume)
                                             }
 
                                             FaButton {
                                                 compact: true
+                                                implicitHeight: 44
                                                 variant: "danger"
                                                 enabled: !toneItem.inUse
                                                 text: "Delete"
@@ -8148,6 +8152,9 @@ Item {
                 applyDebugMask(parseInt(str.split(" ")[1], 10) || 0)
             } else if (str.startsWith("msg")) {
                 var msg = str.substring(4)
+                // The board may have refused to play.
+                tonePlayTimer.stop()
+                tonePlaying = ""
                 VescIf.emitMessageDialog("Float Accessories", msg, false, false)
             } else if (str.startsWith("float-stats")) {
                 var tokens = str.split(" ")
