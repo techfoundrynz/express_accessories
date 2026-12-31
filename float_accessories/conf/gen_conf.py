@@ -343,7 +343,7 @@ PARAMS = [
      " Brightness."),
     ("led_brake_light_hard_amps", "Hard Braking Current", (F, -100.0, 0.0, 1.0, " A"), -25.0,
      "Motor current below which the style Flash On Hard Braking flashes."),
-    ("horn_button", "Horn Button", (E, ["Off", "C", "Z"]), 2,
+    ("horn_button", "Horn Button", (E, ["Off", "C", "Z"]), 0,
      "Button of the remote that sounds the horn from the motor. Pubmote"
      " sends Z when its Double-press action is Z button."),
 ]

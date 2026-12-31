@@ -7087,7 +7087,7 @@ Item {
                                 Text {
                                     Layout.fillWidth: true; wrapMode: Text.WordWrap
                                     color: theme.textSecondary; font.pixelSize: 13
-                                    text: "On a Pubmote, use Z and set its Double-press action to Z button (hold), then press twice and hold. Other remotes work too if they send their buttons to the ESC."
+                                    text: "Off by default. On a Pubmote, choose Z and set its Double-press action to Z button (hold), then press twice and hold. Other remotes work too if they send their buttons to the ESC."
                                 }
                             }
 
