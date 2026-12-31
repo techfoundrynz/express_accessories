@@ -252,6 +252,7 @@
         (cons 'vehicle-type PUBMOTE_VEHICLE_ONEWHEEL)
         (cons 'on-control (fn (jsy jsx bt-c bt-z is-rev)
             (remote-input jsy jsx bt-c bt-z is-rev)))
+        (cons 'on-horn horn-player)
         (cons 'on-lights remote-lights)
         (cons 'get-bms remote-bms)
         (cons 'get-telemetry (fn ()

@@ -319,6 +319,9 @@
     (if (and integration-hooks (vehicle-fresh) (not sim-active))
         ((ix integration-hooks 3) jsy jsx bt-c bt-z is-rev)))
 
+; Set by an adapter with a horn: (on) for each stick packet.
+(def horn-player nil)
+
 ; Pubmote input and its live UI snapshot.
 (defun remote-input (jsy jsx bt-c bt-z is-rev) {
     (setq remote-last-jsy jsy)

@@ -80,15 +80,20 @@
 (setq test-frames nil)
 (integration-control -1.0 1.0 0 1 0)
 (expect test-frames '((2114 2 2 35 255 0 0 1)))
-; Each press of bt-z starts the horn once.
-(expect test-controls 1)
-(expect test-code "(fa-horn)")
-(integration-control 0.0 0.0 0 1 0)
-(expect test-controls 1)
-(integration-control 0.0 0.0 0 0 0)
-(integration-control 0.0 0.0 0 1 0)
+(expect test-controls 0)
+; Each press of the horn starts it once. The ESC hears of it with each packet, and of its end.
+(def test-events nil)
+(defun canmsg-send (id slot data) (setq test-events (append test-events (list (list id slot data)))))
+(def test-horn-on (assoc test-pubmote-hooks 'on-horn))
+(test-horn-on nil)
+(expect test-events nil)
+(looprange i 0 4 (test-horn-on (< i 2)))
+(expect (list test-controls test-code) '(1 "(fa-horn)"))
+(expect test-events '((66 2 [1]) (66 2 [1]) (66 2 [0])))
+(test-horn-on t)
 (expect test-controls 2)
-(integration-control 0.0 0.0 0 0 0)
+(test-horn-on nil)
+(setq test-events nil)
 ; The tones on the board: a fake settings flash with a horn and a startup tone.
 ; Each is: version, volume, length of the name, name, then (wait, voice and level, key).
 (def test-nvs nil)
@@ -97,8 +102,6 @@
     (if (= (str-cmp key (car (car entries))) 0) (car entries) (assoc-str key (cdr entries)))))
 (defun nvs-write (key data) { (nvs-erase key) (setq test-nvs (cons (cons key data) test-nvs)) t })
 (defun nvs-erase (key) { (setq test-nvs (filter (fn (e) (!= (str-cmp key (car e)) 0)) test-nvs)) t })
-(def test-events nil)
-(defun canmsg-send (id slot data) (setq test-events (append test-events (list (list id slot data)))))
 (defun tones-run () (looprange i 0 20 { (setq test-now (+ test-now 0.3)) (setq can-last-activity-time test-now) (refloat-send-tones) }))
 
 ; The ESC gets the player once, after the queries, and again when Refloat has restarted.
@@ -133,8 +136,6 @@
 (def esc-faults 0)
 (def esc-duty 0.1)
 (def esc-erpm 0)
-(def esc-held 1.0) ; seconds that bt-z is pressed
-(def esc-link 99.0) ; seconds until the link ends
 (def esc-stop 99.0) ; seconds until (setq fa-n 0)
 (defun esc-time () (- test-now 10.0))
 (defun esc-spawn-n (code n) (code n))
@@ -145,7 +146,6 @@
 })
 (defun get-duty () esc-duty)
 (defun get-rpm () esc-erpm)
-(defun get-remote-state () (list 0.0 0.0 0 (if (< (esc-time) esc-held) 1 0) 0 (max 0.0 (- (esc-time) esc-link))))
 (defun foc-play-tone (channel hz volts)
     (if (and (= volts 0.0) (> esc-faults 0)) { (setq esc-faults (- esc-faults 1)) nil } {
         (if (!= hz 99) (setq esc-tones (append esc-tones (list
@@ -153,6 +153,14 @@
             (if (= channel 3) (setq esc-tones (append esc-tones (list (to-i (+ (* 100 (esc-time)) 0.5)))))))
         t
     }))
+(def esc-messages nil)
+(defun canmsg-recv (slot seconds) {
+    (expect (list slot fa-w) '(2 t))
+    (near seconds 0.3)
+    (var message (ix esc-messages 0))
+    (setq esc-messages (cdr esc-messages))
+    message
+})
 (defun esc-run (code) {
     (setq esc-tones nil)
     (setq test-now 10.0)
@@ -160,30 +168,35 @@
     (setq test-now 10.0)
     esc-tones
 })
-; Silent at 0, the default horn for as long as the button is held, and silent again
+; The horn waits for its messages, until the button is released or none comes
+(loopforeach end '([0] timeout) {
+    (setq esc-messages (list [1] [1] end [1]))
+    (setq esc-stop 0.0)
+    (esc-run "(fa-horn)")
+    (expect (list fa-n fa-w esc-messages) '(0 nil ([1])))
+})
+; Silent at 0, the default horn until its end, and silent again
+(setq esc-stop 0.99)
 (expect (esc-run "(fa-horn)") '(0 (1 587 20 0) 100))
-(setq esc-held 1.5)
+(setq esc-stop 1.49)
 (expect (esc-run "(fa-horn)") '(0 (1 587 20 0) (1 587 20 100) (1 587 20 100) 150))
-; The link ends, or the button sticks
-(setq esc-held 99.0)
-(setq esc-link 0.5)
-(expect (ix (esc-run "(fa-horn)") -1) 80)
-(setq esc-link 99.0)
+; The button sticks
+(setq esc-stop 99.0)
 (expect (ix (esc-run "(fa-horn)") -1) 500)
 ; Another horn: silence between its notes, and from the start again
-(defun canmsg-recv (slot timeout) { (expect slot 3) [0 63 69 10 0 69 10 106 81] })
+(defun canmsg-recv (slot timeout) (if (= slot 3) [0 63 69 10 0 69 10 106 81] 'timeout))
 (expect (esc-run "(fa-get t 2.5)") nil)
-(setq esc-held 0.15)
+(setq esc-stop 0.15)
 (expect (esc-run "(fa-horn)") '(0 (1 440 25 0) (1 440 0 10) 16))
-(setq esc-held 0.25)
+(setq esc-stop 0.25)
 (expect (esc-run "(fa-horn)") '(0 (1 440 25 0) (1 440 0 10) (2 880 17 20) (1 440 25 20) 26))
 ; Near full duty. The ESC refuses to be silent while it has a fault.
 (setq esc-duty -0.8)
 (setq esc-faults 6)
 (expect (esc-run "(fa-horn)") '(2))
 (setq esc-duty 0.1)
-; Any other tone plays once to its end, without the button. It stops with the wheel's first turn.
-(setq esc-held 0.0)
+; Any other tone plays once to its end. It stops with the wheel's first turn.
+(setq esc-stop 99.0)
 (expect (esc-run "(fa-get nil 1.0)") '(0 (1 440 10 0) (1 440 0 10) (2 880 7 20) 20))
 (setq esc-stop 0.05)
 (expect (length (esc-run "(fa-get nil 1.0)")) 3)

@@ -92,6 +92,7 @@ After 60 s without an answer it rejects by itself. `on-pairing-state` gets every
 | --- | --- |
 | `vehicle-type` | `PUBMOTE_VEHICLE_UNSPECIFIED` (default), `_ONEWHEEL`, `_ESKATE`, `_SCOOTER` or `_EUC`. The remote gets it. |
 | `on-control` | `(fn (jsy jsx bt-c bt-z is-rev))`, called for every stick packet. The stick is -1.0 to 1.0. Keep it short. |
+| `on-horn` | `(fn (on))`, called for every stick packet too. `on` is `t` while the remote sounds the horn. |
 | `on-lights` | `(fn (mask values ride idle status))`, for the lights page of the remote, see [Lights](#lights) |
 | `get-telemetry` | `(fn ())`, returns the list below |
 | `get-config` | `(fn (key))`, returns a setting. Also called for every packet, so it must be fast. |

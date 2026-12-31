@@ -19,6 +19,7 @@
 ;
 ;   vehicle-type      PUBMOTE_VEHICLE_* reported to the remote
 ;   on-control        input from the remote
+;   on-horn           t while the remote sounds the horn
 ;   on-lights         reads or changes the lights
 ;   get-bms           returns the values of the BMS, or cell voltages
 ;   get-telemetry     returns the 17-element telemetry list
@@ -41,6 +42,7 @@
 (defun pubmote-setup (opts) {
     (setq pubmote-vehicle-type (pubmote-opt opts 'vehicle-type PUBMOTE_VEHICLE_UNSPECIFIED))
     (setq pubmote-on-control (pubmote-opt opts 'on-control nil))
+    (setq pubmote-on-horn (pubmote-opt opts 'on-horn nil))
     (setq pubmote-on-lights (pubmote-opt opts 'on-lights nil))
     (setq pubmote-get-bms (pubmote-opt opts 'get-bms nil))
     (setq pubmote-get-telemetry (pubmote-opt opts 'get-telemetry nil))
@@ -282,6 +284,7 @@
                      (bufget-u8 data 14)
                      (bufget-u8 data 15)
                      (bufget-u8 data 16)))
+             (if pubmote-on-horn (pubmote-on-horn (= (bufget-u8 data 17) 1)))
              t
          }))
 
