@@ -89,58 +89,163 @@
 (integration-control 0.0 0.0 0 1 0)
 (expect test-controls 2)
 (integration-control 0.0 0.0 0 0 0)
-; The ESC gets the function once, after the queries, and again when Refloat has restarted.
-(refloat-send-horn)
-(expect test-controls 2)
+; The tones on the board: a fake settings flash with a horn and a startup tone.
+; Each is: version, volume, length of the name, name, then (wait, voice and level, key).
+(def test-nvs nil)
+(defun nvs-read (key) (let ((entry (assoc-str key test-nvs))) (if entry (cdr entry))))
+(defun assoc-str (key entries) (if entries
+    (if (= (str-cmp key (car (car entries))) 0) (car entries) (assoc-str key (cdr entries)))))
+(defun nvs-write (key data) { (nvs-erase key) (setq test-nvs (cons (cons key data) test-nvs)) t })
+(defun nvs-erase (key) { (setq test-nvs (filter (fn (e) (!= (str-cmp key (car e)) 0)) test-nvs)) t })
+(def test-events nil)
+(defun canmsg-send (id slot data) (setq test-events (append test-events (list (list id slot data)))))
+(defun tones-run () (looprange i 0 20 { (setq test-now (+ test-now 0.3)) (setq can-last-activity-time test-now) (refloat-send-tones) }))
+
+; The ESC gets the player once, after the queries, and again when Refloat has restarted.
+(setq test-codes nil)
+(tones-run)
+(expect test-codes nil)
 (setq need-fetch-cells nil)
 (setq need-fetch-limits nil)
-(refloat-send-horn)
-(refloat-send-horn)
-(expect test-controls 3)
-(def horn-code test-code)
+(def test-horn [1 25 1 65 0 63 69 10 0 69 10 106 81])
+(nvs-write "fa-tone0" test-horn)
+(nvs-write "fa-tone1" [1 10 0 0 127 60 20 64 60])
+(tones-run)
+(def esc-codes test-codes)
+(expect (length esc-codes) 5)
+(expect (ix esc-codes 3) "(fa-get t 2.5)")
+(expect (ix esc-codes 4) "(if (< (test-age 0) 30) (fa-get nil 1.0))")
+(expect test-events (list (list 66 3 [0 63 69 10 0 69 10 106 81]) (list 66 3 [0 127 60 20 64 60])))
 (setq state 0)
-(refloat-send-horn)
-(expect test-controls 3)
+(tones-run)
+(expect (length test-codes) 5)
+; The startup tone plays once
 (setq state 1)
-(refloat-send-horn)
-(expect test-controls 4)
-; What the ESC runs: the volts, and when they are set in 0.01 s.
-(expect (< (str-len horn-code) 500) t)
-(setq horn-code (str-replace (str-replace horn-code "(spawn " "(horn-spawn ") "(sleep " "(horn-sleep "))
-(eval (read horn-code))
-(def horn-tones nil)
-(def horn-faults 0)
-(def horn-duty 0.1)
-(def horn-held 1.0) ; seconds that bt-z is pressed
-(def horn-link 9.0) ; seconds until the link ends
-(defun horn-time () (- test-now 10.0))
-(defun horn-spawn (code) (code))
-(defun horn-sleep (seconds) (setq test-now (+ test-now seconds)))
-(defun get-duty () horn-duty)
-(defun get-remote-state () (list 0.0 0.0 0 (if (< (horn-time) horn-held) 1 0) 0 (max 0.0 (- (horn-time) horn-link))))
-(defun foc-play-tone (channel hz volts) {
-    (expect (list channel hz) '(1 600))
-    (if (and (= volts 0.0) (> horn-faults 0)) { (setq horn-faults (- horn-faults 1)) nil } {
-        (setq horn-tones (append horn-tones (list (list volts (to-i (+ (* 100 (horn-time)) 0.5))))))
+(tones-run)
+(expect (length test-codes) 9)
+(loopforeach code esc-codes (expect (< (str-len code) 500) t))
+
+; What the ESC runs: (voice Hz 0.1 V, at 0.01 s) for each change.
+(defun esc-fake (code) (str-replace (str-replace (str-replace code "(spawn (fn (n)" "(esc-spawn-n (fn (n)")
+    "(spawn (fn ()" "(esc-spawn (fn ()") "(sleep " "(esc-sleep "))
+(looprange i 0 3 (eval (read (esc-fake (ix esc-codes i)))))
+(def esc-tones nil)
+(def esc-faults 0)
+(def esc-duty 0.1)
+(def esc-erpm 0)
+(def esc-held 1.0) ; seconds that bt-z is pressed
+(def esc-link 99.0) ; seconds until the link ends
+(def esc-stop 99.0) ; seconds until (setq fa-n 0)
+(defun esc-time () (- test-now 10.0))
+(defun esc-spawn-n (code n) (code n))
+(defun esc-spawn (code) (code))
+(defun esc-sleep (seconds) {
+    (setq test-now (+ test-now (max seconds 0.001)))
+    (if (> (esc-time) esc-stop) (setq fa-n 0))
+})
+(defun get-duty () esc-duty)
+(defun get-rpm () esc-erpm)
+(defun get-remote-state () (list 0.0 0.0 0 (if (< (esc-time) esc-held) 1 0) 0 (max 0.0 (- (esc-time) esc-link))))
+(defun foc-play-tone (channel hz volts)
+    (if (and (= volts 0.0) (> esc-faults 0)) { (setq esc-faults (- esc-faults 1)) nil } {
+        (if (!= hz 99) (setq esc-tones (append esc-tones (list
+            (list channel (to-i (+ hz 0.5)) (to-i (+ (* 10 volts) 0.5)) (to-i (+ (* 100 (esc-time)) 0.5))))))
+            (if (= channel 3) (setq esc-tones (append esc-tones (list (to-i (+ (* 100 (esc-time)) 0.5)))))))
         t
-    })
-})
-(defun horn-run () {
-    (setq horn-tones nil)
+    }))
+(defun esc-run (code) {
+    (setq esc-tones nil)
     (setq test-now 10.0)
-    (fa-horn)
+    (eval (read code))
     (setq test-now 10.0)
-    horn-tones
+    esc-tones
 })
-(expect (horn-run) '((2.0 0) (0.0 100)))
-(setq horn-held 9.0)
-(expect (horn-run) '((2.0 0) (0.0 200)))
-(setq horn-link 0.5)
-(expect (horn-run) '((2.0 0) (0.0 80)))
-(setq horn-duty -0.8)
-(setq horn-faults 5)
-(expect (horn-run) '((2.0 0) (0.0 10)))
-(setq test-frames nil)
+; Silent at 0, the default horn for as long as the button is held, and silent again
+(expect (esc-run "(fa-horn)") '(0 (1 587 20 0) 100))
+(setq esc-held 1.5)
+(expect (esc-run "(fa-horn)") '(0 (1 587 20 0) (1 587 20 100) (1 587 20 100) 150))
+; The link ends, or the button sticks
+(setq esc-held 99.0)
+(setq esc-link 0.5)
+(expect (ix (esc-run "(fa-horn)") -1) 80)
+(setq esc-link 99.0)
+(expect (ix (esc-run "(fa-horn)") -1) 500)
+; Another horn: silence between its notes, and from the start again
+(defun canmsg-recv (slot timeout) { (expect slot 3) [0 63 69 10 0 69 10 106 81] })
+(expect (esc-run "(fa-get t 2.5)") nil)
+(setq esc-held 0.15)
+(expect (esc-run "(fa-horn)") '(0 (1 440 25 0) (1 440 0 10) 16))
+(setq esc-held 0.25)
+(expect (esc-run "(fa-horn)") '(0 (1 440 25 0) (1 440 0 10) (2 880 17 20) (1 440 25 20) 26))
+; Near full duty. The ESC refuses to be silent while it has a fault.
+(setq esc-duty -0.8)
+(setq esc-faults 6)
+(expect (esc-run "(fa-horn)") '(2))
+(setq esc-duty 0.1)
+; Any other tone plays once to its end, without the button. It stops with the wheel's first turn.
+(setq esc-held 0.0)
+(expect (esc-run "(fa-get nil 1.0)") '(0 (1 440 10 0) (1 440 0 10) (2 880 7 20) 20))
+(setq esc-stop 0.05)
+(expect (length (esc-run "(fa-get nil 1.0)")) 3)
+(setq esc-stop 99.0)
+(setq esc-erpm -900)
+(expect (esc-run "(fa-get nil 1.0)") '(0 0))
+(defun canmsg-recv (slot timeout) 'timeout)
+(expect (esc-run "(fa-get nil 1.0)") nil)
+
+; The page lists the tones, saves, plays and stops them.
+(def test-replies nil)
+(def test-messages nil)
+(defun send-msg (text) (setq test-messages (cons text test-messages)))
+(defun tone-command (data) {
+    (setq test-replies nil) (setq test-messages nil) (setq test-codes nil) (setq test-events nil) (setq refloat-tone-time 0)
+    (float-accessories-command-rx data)
+    (setq state 11)
+    (tones-run)
+})
+(setq test-send-hook (fn (data) (setq test-replies (append test-replies (list (map (fn (i) (bufget-u8 data i)) (range (buflen data))))))))
+(defun tone-replies () (filter (fn (r) (= (ix r 0) 102)) test-replies))
+(tone-command [102 4 0])
+(expect (tone-replies) '((102 4 0 1 25 1 65 0 63 69 10 0 69 10 106 81) (102 4 1 1 10 0 0 127 60 20 64 60)))
+; A new horn goes to the ESC, a startup tone does not
+(tone-command [102 4 1 0 1 30 0 0 63 72])
+(expect (tone-replies) '((102 4 0 1 30 0 0 63 72)))
+(expect (length test-codes) 4)
+(expect (ix test-codes 3) "(fa-get t 3.0)")
+(tone-command [102 4 1 1 1 30 0 0 63 72])
+(expect (list (tone-replies) test-codes) '(((102 4 1 1 30 0 0 63 72)) nil))
+; Empty again, also when it already is
+(tone-command [102 4 1 1])
+(expect (tone-replies) '((102 4 1)))
+(tone-command [102 4 1 1])
+(expect (list (tone-replies) test-messages) '(((102 4 1)) nil))
+; Without a horn, the ESC has the default one
+(tone-command [102 4 1 0])
+(expect (length test-codes) 3)
+; Play and stop
+(tone-command [102 4 2 0 1 15 0 0 63 72])
+(expect test-codes '("(fa-get nil 1.5)"))
+(expect test-events (list (list 66 3 [0 63 72])))
+(tone-command [102 4 3])
+(expect test-codes '("(setq fa-n 0)"))
+(setq state 1)
+(tone-command [102 4 2 0 1 15 0 0 63 72])
+(expect (list test-codes (length test-messages)) '(nil 1))
+; Nothing that is not a tone: another version, too loud, no event, a part of one, no such slot
+(loopforeach bad (list [102 4 1 1 2 20 0 0 63 72] [102 4 1 1 1 41 0 0 63 72] [102 4 1 1 1 20 0]
+        [102 4 1 1 1 20 1 0 63 72] [102 4 1 1 1 20 200 0 63 72] [102 4 1 2 1 20 0 0 63 72] [102 4]) {
+    (tone-command bad)
+    (expect (list (tone-replies) (length test-nvs)) '(nil 0))
+})
+; The flash is full
+(defun nvs-write (key data) (exit-error 'eval_error))
+(tone-command [102 4 1 1 1 20 0 0 63 72])
+(expect (list (tone-replies) (length test-messages)) '(((102 4 1)) 1))
+(setq test-send-hook nil)
+(setq test-now 10.0)
+(setq can-last-activity-time 10.0)
+(setq state 1)
+
 ; Without an ESC there is nobody to send it to.
 (setq test-frames nil)
 (setq can-id -1)

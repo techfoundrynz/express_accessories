@@ -5,4 +5,5 @@
 (read-eval-program vehicle)
 (read-eval-program lighting-control)
 (read-eval-program can)
+(read-eval-program tones)
 (read-eval-program refloat-adapter)

@@ -24,7 +24,7 @@ class VehicleTests(unittest.TestCase):
                  ROOT / "tests/led_fake.lisp",
                  ROOT.parent / "lib_pubmote/pubmote-consts.lisp", ROOT / "lib/commands.lisp"]
         if adapter:
-            files.append(ROOT / "lib/adapters/refloat.lisp")
+            files += [ROOT / "lib/tones.lisp", ROOT / "lib/adapters/refloat.lisp"]
         program = "\n".join(p.read_text() for p in files)
         # Test the real setup/init, but replace hardware loading and thread
         # launching below. No GPIO, radio, CAN bus or real device is involved.

@@ -62,13 +62,16 @@
           (t 0)))
 (defun set-config (key value) (if (eq key 'can-id) (setq test-can-id value)))
 (defun test-store () t)
-(defun test-send (data mode id) {
+(def test-send-hook nil)
+(defun test-send (data) {
+    (if test-send-hook (test-send-hook data))
     (setq test-sends (+ test-sends 1))
     (if (and test-autoreply (eq data '(101 10 3)))
         (integration-receive test-telem))
 })
 (def test-code nil)
-(defun test-can-cmd (id code) { (setq test-controls (+ test-controls 1)) (setq test-code code) })
+(def test-codes nil)
+(defun test-can-cmd (id code) { (setq test-controls (+ test-controls 1)) (setq test-code code) (setq test-codes (append test-codes (list code))) })
 ; The frames sent with can-send-eid, oldest first: (id byte byte ...)
 (def test-frames nil)
 (defun can-send-eid (id data) (setq test-frames (append test-frames (list (cons id data)))))
