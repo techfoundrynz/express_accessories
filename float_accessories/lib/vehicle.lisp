@@ -21,6 +21,10 @@
 (def can-id -1)
 (def vin -1)
 (def last-running-state-time 0)
+; LEDs that the vehicle drives itself: nil none, -1 state not known yet, else
+; 1 lights on + 2 highbeam on.
+(def vehicle-lights nil)
+(def vehicle-lights-want nil) ; (mask values) that the provider sends next
 (def battery-percent-remaining 0.0)
 (def footpad-adc1-t 0.0)
 (def footpad-adc2-t 0.0)
@@ -196,6 +200,8 @@
 ; Reset only vehicle-owned data. BMS/charger state belongs to its own subsystem.
 (defun vehicle-reset-state () (atomic
     (setq vehicle-valid nil)
+    (setq vehicle-lights nil)
+    (setq vehicle-lights-want nil)
     (setq state 0)
     (setq sat-t 0)
     (setq switch-state 0)

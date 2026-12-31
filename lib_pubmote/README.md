@@ -149,9 +149,9 @@ Return a list with the state after the change:
 | --- | --- |
 | 0 | Sum of: 1 lights on, 2 high beam on, 4 the board has lights, 8 it has a high beam, 16 something else sets the brightness now, 32 it has a status bar |
 | 1, 2, 3 | Riding, idle and status bar brightness in percent, as used now |
-| 4 | Highest brightness in percent |
+| 4 | Highest brightness in percent. 0 with 16 above: the brightness is not known, and the remote shows none. |
 
-A lost answer makes the remote ask again with the same values.
+A lost answer makes the remote ask again with the same values, up to five times within half a second. So return nil while a change still has to be confirmed.
 
 ## Functions
 

@@ -115,6 +115,10 @@
 (expect (ix sends 0) (list pubmote-remote-mac [101 0 0 4 210 9 13 80 40 20 70] nil))
 (pubmote-process-packet lights-request t)
 (expect (ix sends 0) (list nil [101 0 0 4 210 9 13 80 40 20 70] t))
+(setq pubmote-on-lights (fn (mask values ride idle status) nil))
+(setq sends nil)
+(pubmote-process-packet lights-request nil)
+(expect sends nil)
 ; A send that is not acknowledged is reported like one that fails.
 (def warnings 0)
 (def send-result t)

@@ -434,6 +434,15 @@ idle and status bar brightness. It works like the same controls on the settings 
 applies at once and is saved about 0.75 s after the last one (`remote-lights` in
 `lib/lighting-control.lisp`).
 
+Refloat's lights work too:
+
+- If FA has no lights but Refloat has LEDs, the remote switches the lights and the
+  headlights of Refloat. There is no brightness.
+- If FA follows the brightness of Refloat, the lights show as off while they are off in
+  Refloat, and turning them on also turns them on there.
+
+Refloat does not save this: after a restart its own setting counts again.
+
 ### Optional vehicle providers
 
 **Integration** selects **Refloat** (default) or

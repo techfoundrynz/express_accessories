@@ -5,8 +5,10 @@
 (def refloat-cmds '(
     (COMMAND_GET_INFO . 0)
     (COMMAND_GET_ALLDATA . 10)
+    (COMMAND_LIGHTS_CONTROL . 20)
     (COMMAND_LCM_POLL . 24)
     (COMMAND_HUMIDITY . 51)
+    (COMMAND_LIGHTS_CONTROL . 202) ; before Refloat 1.2
 ))
 
 (def discover-can-id -1)
@@ -132,12 +134,21 @@
 
 ; ---- External LCM brightness --------------------------------------------
 (def refloat-lcm-last-poll 0)
+(def refloat-lights-cmd 20)
 
 (defun poll-refloat-brightness () {
     (if (refloat-active) {
         (if (>= (secs-since refloat-lcm-last-poll) 0.1) {
             (setq refloat-lcm-last-poll (systime))
-            (refloat-send can-id (list (assoc refloat-cmds 'COMMAND_LCM_POLL)))
+            (var want vehicle-lights-want)
+            (refloat-send can-id (cond
+                ((and (own-lights) (not want)) (list (assoc refloat-cmds 'COMMAND_LCM_POLL)))
+                ; Does Refloat have LEDs?
+                ((not vehicle-lights) (list (assoc refloat-cmds 'COMMAND_GET_INFO)))
+                (t {
+                    (setq vehicle-lights-want nil)
+                    (append (list refloat-lights-cmd 0 0 0) (if want want '(0 0)))
+                })))
         })
     } {
         (lighting-release)
@@ -213,6 +224,14 @@
              (= (bufget-u8 data 0) REFLOAT_MAGIC)) {
         (match (cossa refloat-cmds (bufget-u8 data 1))
             (COMMAND_LCM_POLL (refloat-brightness-rx data))
+            (COMMAND_GET_INFO
+                (if (and (not vehicle-lights) (>= (buflen data) 5) (> (bufget-u8 data 4) 0)) {
+                    (setq refloat-lights-cmd (if (< (bufget-u8 data 2) 12) 202 20))
+                    (setq vehicle-lights -1)
+                }))
+            (COMMAND_LIGHTS_CONTROL
+                (if (and vehicle-lights (= (buflen data) 3))
+                    (setq vehicle-lights (bitwise-and (bufget-u8 data 2) 3))))
             (COMMAND_GET_ALLDATA
                 (if (and (>= (buflen data) 3) (>= discover-can-id 0))
                     (refloat-telemetry-rx data)))
