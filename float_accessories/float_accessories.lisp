@@ -252,6 +252,7 @@
         (cons 'on-control (fn (jsy jsx bt-c bt-z is-rev)
             (remote-input jsy jsx bt-c bt-z is-rev)))
         (cons 'on-lights remote-lights)
+        (cons 'get-bms remote-bms)
         (cons 'get-telemetry (fn ()
             (list fault-code pitch-angle roll-angle state switch-state vin rpm speed tot-current duty-cycle-now (phase-utilization) (battery-utilization) distance-abs fet-temp-filtered motor-temp-filtered odometer battery-percent-remaining)))
         (cons 'send-msg send-msg)
