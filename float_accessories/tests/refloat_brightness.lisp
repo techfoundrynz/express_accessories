@@ -229,7 +229,8 @@
 (expect (polled) '(26 5 100 6))
 (expect (polled) '(25))
 (refloat-rx [101 25 3 5 100 6 0 0 0 0 0 0])
-; Refloat goes back to its own brightness with each switch.
+; Refloat goes back to its own brightness with each switch. An older change does not follow it.
+(expect (remote-lights 4 0 70 0 0) nil)
 (expect (remote-lights 2 0 0 0 0) nil)
 (expect (polled) '(202 0 0 0 2 0))
 (refloat-rx [101 202 1])

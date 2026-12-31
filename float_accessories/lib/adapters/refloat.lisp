@@ -156,6 +156,7 @@
                 ; Refloat sets the brightness again with each switch.
                 (want {
                     (setq vehicle-lights-want nil)
+                    (setq vehicle-lcm-want nil)
                     (refloat-lcm-changes)
                     (append (list refloat-lights-cmd 0 0 0) want)
                 })
