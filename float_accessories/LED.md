@@ -313,7 +313,8 @@ rear to plain White/Red one second into a ride and disables the brake light.
 ## 6. Status bar
 
 Driven every tick regardless of the master LEDs On switch — it is diagnostic, so
-turning the lights off does not blind you. First match wins:
+turning the lights off does not blind you. Only if the status bar is the only light
+does the switch turn it off. First match wins:
 
 | Condition | Display |
 |---|---|
@@ -437,7 +438,8 @@ applies at once and is saved about 0.75 s after the last one (`remote-lights` in
 Refloat's lights work too:
 
 - If FA has no lights but Refloat has LEDs, the remote switches the lights and the
-  headlights of Refloat. There is no brightness.
+  headlights of Refloat. With an external light module it sets the brightness instead of
+  the headlights, and the status bar stays on when the lights are switched off.
 - If FA follows the brightness of Refloat, the lights show as off while they are off in
   Refloat, and turning them on also turns them on there.
 
