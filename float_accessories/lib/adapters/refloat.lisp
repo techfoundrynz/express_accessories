@@ -334,6 +334,13 @@
 (def refloat-tones-3b "(defun fa-get (h v) (spawn (fn () (let ((d (canmsg-recv 3 2.0))) (if (not (eq d 'timeout))
 (if h {(setq fa-h d)(setq fa-v v)} (fa-play d v nil)))))))}")
 
+; Firmware 6.06 and 7.00 keep each new name in flash, but can forget where the free flash starts,
+; and then refuse all new names after a restart. This skips the used flash until each name of the
+; player is known. It can only use built-in names itself.
+(def refloat-tones-names "(map (fn (y) (loop () (not (str2sym y)) {(def x '(1))
+(spawn (fn () (move-to-flash x))) (sleep 0.002)})) (str-split \"defun loopwhile cnd ")
+(def refloat-tones-names-2 "fa-n fa-w fa-b fa-v fa-h fa-mute fa-on fa-ok fa-play fa-note fa-get r n h d v i at w c g on was\" \" \"))")
+
 ; The button is the place in the remote state: 2 is C, 3 is Z.
 (def refloat-tones-watch "(spawn (fn (g) (let ((on t) (was t)) (loopwhile (= g fa-w) {
 (setq was on)(setq on (fa-on))
@@ -361,6 +368,7 @@
             (if (or (not refloat-tones-sent) (!= refloat-horn-button (get-config 'horn-button))) {
                 (setq refloat-tones-sent t)
                 (setq refloat-tone-queue (list
+                    (cons t (str-merge refloat-tones-names refloat-tones-names-2))
                     (cons t (str-merge refloat-tones-1a refloat-tones-1b))
                     (cons t (str-merge refloat-tones-2a refloat-tones-2b))
                     (cons t (str-merge refloat-tones-3a refloat-tones-3b))))

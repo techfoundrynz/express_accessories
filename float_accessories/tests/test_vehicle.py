@@ -1,6 +1,7 @@
 """Run core startup without an adapter, and exercise the bundled provider lifecycle."""
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -54,6 +55,16 @@ class VehicleTests(unittest.TestCase):
 
     def test_standalone_with_adapter_disabled(self):
         self.run_lisp(True, "vehicle_standalone.lisp")
+
+    def test_esc_knows_all_names_of_the_tone_player(self):
+        source = (ROOT / "lib/adapters/refloat.lisp").read_text()
+        parts = dict(re.findall(r'\(def refloat-tones-([\w-]+) "((?:[^"\\]|\\.)*)"\)', source))
+        names = (parts.pop("names") + parts.pop("names-2")).split('\\"')[1].split()
+        builtin = """! != " * + - / < = > abs and bitwise-and buflen bufget-u8 canmsg-recv def eq
+            foc-play-tone fn get-duty get-remote-state get-rpm if ix let not or pow secs-since setq shr
+            sleep spawn systime t timeout var nil""".split()
+        used = set(re.findall(r"[a-z][\w-]*", " ".join(parts.values())))
+        self.assertEqual(used - set(builtin), set(names) - {"cnd"})
 
     def test_refloat_discovery_parsing_and_disable(self):
         self.run_lisp(True, "vehicle_refloat.lisp")

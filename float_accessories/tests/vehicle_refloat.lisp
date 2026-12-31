@@ -102,7 +102,8 @@
 (nvs-write "fa-tone0" test-horn)
 (nvs-write "fa-tone1" [1 10 0 0 127 60 20 64 60])
 (tones-run)
-(def esc-codes test-codes)
+(expect (first test-codes) (str-merge refloat-tones-names refloat-tones-names-2))
+(def esc-codes (rest test-codes))
 (expect (length esc-codes) 6)
 (expect (ix esc-codes 5) (str-merge "{(setq fa-b 3)" refloat-tones-watch))
 (expect (ix esc-codes 4) "(fa-get t 2.5)")
@@ -110,22 +111,22 @@
 (expect test-events (list (list 66 3 [0 127 60 20 64 60]) (list 66 3 [0 63 69 10 0 69 10 106 81])))
 (setq state 0)
 (tones-run)
-(expect (length test-codes) 6)
+(expect (length test-codes) 7)
 ; The startup tone plays once
 (setq state 1)
 (tones-run)
-(expect (length test-codes) 11)
+(expect (length test-codes) 13)
 ; Another button, or none
 (setq test-horn-button 1)
 (setq test-codes nil)
 (tones-run)
-(expect (length test-codes) 5)
-(def esc-watch-c (ix test-codes 4))
+(expect (length test-codes) 6)
+(def esc-watch-c (ix test-codes 5))
 (setq test-horn-button 0)
 (setq test-codes nil)
 (tones-run)
-(expect (list (length test-codes) (ix test-codes 3)) '(4 "(fa-get t 2.5)"))
-(loopforeach code esc-codes (expect (< (str-len code) 500) t))
+(expect (list (length test-codes) (ix test-codes 4)) '(5 "(fa-get t 2.5)"))
+(loopforeach code (cons (str-merge refloat-tones-names refloat-tones-names-2) esc-codes) (expect (< (str-len code) 500) t))
 
 ; What the ESC runs: (voice Hz 0.1 V, at 0.01 s) for each change.
 (defun esc-fake (code) (str-replace (str-replace (str-replace (str-replace code "(spawn (fn (g)" "(esc-watch (fn (g)") "(spawn (fn (n)" "(esc-spawn-n (fn (n)")
@@ -245,8 +246,8 @@
 ; A new horn goes to the ESC, a startup tone does not
 (tone-command [102 4 1 0 1 30 0 0 63 72])
 (expect (tone-replies) '((102 4 0 1 30 0 0 63 72)))
-(expect (length test-codes) 4)
-(expect (ix test-codes 3) "(fa-get t 3.0)")
+(expect (length test-codes) 5)
+(expect (ix test-codes 4) "(fa-get t 3.0)")
 (tone-command [102 4 1 1 1 30 0 0 63 72])
 (expect (list (tone-replies) test-codes) '(((102 4 1 1 30 0 0 63 72)) nil))
 ; Empty again, also when it already is
@@ -256,7 +257,7 @@
 (expect (list (tone-replies) test-messages) '(((102 4 1)) nil))
 ; Without a horn, the ESC has the default one
 (tone-command [102 4 1 0])
-(expect (length test-codes) 3)
+(expect (length test-codes) 4)
 ; Play and stop
 (tone-command [102 4 2 0 1 15 0 0 63 72])
 (expect test-codes '("(fa-get nil 1.5)"))
