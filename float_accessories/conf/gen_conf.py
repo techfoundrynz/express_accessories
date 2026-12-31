@@ -343,13 +343,16 @@ PARAMS = [
      " Brightness."),
     ("led_brake_light_hard_amps", "Hard Braking Current", (F, -100.0, 0.0, 1.0, " A"), -25.0,
      "Motor current below which the style Flash On Hard Braking flashes."),
+    ("horn_button", "Horn Button", (E, ["Off", "C", "Z"]), 2,
+     "Button of the remote that sounds the horn from the motor. Pubmote"
+     " sends Z when its Double-press action is Z button."),
 ]
 
 GROUPS = [
     ("General", [
         ("Features", ["led_enabled", "bms_enabled", "pubmote_enabled",
                      "log_enabled", "humidity_enabled", "gnss_enabled",
-                     "::sep::Integration", "integration",
+                     "::sep::Integration", "integration", "horn_button",
                      "::sep::CAN Bus", "can_id", "can_loop_delay"]),
         ("LEDs", ["led_on", "led_highbeam_on",
                      "::sep::Riding", "led_mode", "led_color_front",

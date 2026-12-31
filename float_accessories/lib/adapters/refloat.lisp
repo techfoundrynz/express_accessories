@@ -306,20 +306,18 @@
     })
 })
 
-; Tones from the motor. The ESC gets the player once, and each press of the horn only calls it.
-; The horn repeats while slot 2 gets a 1 at least every 0.3 s, for at most 5 s, so it also ends
-; when the link or this Express fails. The other tones end when the wheel turns, and
+; Tones from the motor. The ESC gets the player once, and then watches the button itself, so it
+; works with any remote that sends its buttons to the ESC. The horn repeats while the button is
+; pressed, for at most 5 s, and ends when the remote is gone. The other tones end when the wheel turns, and
 ; all of them near full duty, where they would cost torque. Channel 0 is Refloat's own.
 ; fa-n is the start of the tone that plays now, 0 stops it. Silence is repeated because the ESC
 ; refuses it during a fault. A string in the source can have at most 255 characters, and a
 ; command 500.
-(def refloat-tones-1a "{(def fa-n 0)(def fa-w nil)(def fa-v 2.0)(def fa-h [0 63 74 100 63 74])
+(def refloat-tones-1a "{(def fa-n 0)(def fa-w 0)(def fa-b 3)(def fa-v 2.0)(def fa-h [0 63 74 100 63 74])
 (defun fa-mute () {(foc-play-tone 1 99 0.0)(foc-play-tone 2 99 0.0)(foc-play-tone 3 99 0.0)})")
-(def refloat-tones-1b "(defun fa-ok (n h) (and (= fa-n n) (< (abs (get-duty)) 0.75)
-(if h (< (secs-since n) 5.0) (< (abs (get-rpm)) 500))))")
-(def refloat-tones-1c "(defun fa-horn () {(fa-play fa-h fa-v t)(if (not fa-w) (spawn (fn () {(setq fa-w t)
-(loopwhile (eq (canmsg-recv 2 0.3) [1]) t)
-(setq fa-w nil)(setq fa-n 0)})))})}")
+(def refloat-tones-1b "(defun fa-on () (let ((r (get-remote-state))) (and (= (ix r fa-b) 1) (< (ix r 5) 0.3))))
+(defun fa-ok (n h) (and (= fa-n n) (< (abs (get-duty)) 0.75)
+(if h (and (fa-on) (< (secs-since n) 5.0)) (< (abs (get-rpm)) 500))))}")
 (def refloat-tones-2a "(defun fa-play (d v h) (spawn (fn (n) (let ((i 0) (at 0.0)) {
 (fa-mute)
 (loopwhile (and (< i (buflen d)) (fa-ok n h)) {
@@ -336,9 +334,15 @@
 (def refloat-tones-3b "(defun fa-get (h v) (spawn (fn () (let ((d (canmsg-recv 3 2.0))) (if (not (eq d 'timeout))
 (if h {(setq fa-h d)(setq fa-v v)} (fa-play d v nil)))))))}")
 
+; The button is the place in the remote state: 2 is C, 3 is Z.
+(def refloat-tones-watch "(spawn (fn (g) (let ((on t) (was t)) (loopwhile (= g fa-w) {
+(setq was on)(setq on (fa-on))
+(if (and on (not was)) (fa-play fa-h fa-v t))
+(sleep 0.05)}))) (setq fa-w (systime)))}")
+
 (def refloat-tones-sent nil)
 (def refloat-startup-done nil)
-(def refloat-horn-on nil)
+(def refloat-horn-button 0) ; 0 is off, 1 is C, 2 is Z
 ; What the ESC still has to get: (t . command) or (nil . events), one per step
 (def refloat-tone-queue nil)
 (def refloat-tone-time 0)
@@ -354,10 +358,10 @@
 (defun refloat-send-tones ()
     (if (and (vehicle-fresh) (!= state 0))
         (if (not (or need-fetch-cells need-fetch-limits)) {
-            (if (not refloat-tones-sent) {
+            (if (or (not refloat-tones-sent) (!= refloat-horn-button (get-config 'horn-button))) {
                 (setq refloat-tones-sent t)
                 (setq refloat-tone-queue (list
-                    (cons t (str-merge refloat-tones-1a refloat-tones-1b refloat-tones-1c))
+                    (cons t (str-merge refloat-tones-1a refloat-tones-1b))
                     (cons t (str-merge refloat-tones-2a refloat-tones-2b))
                     (cons t (str-merge refloat-tones-3a refloat-tones-3b))))
                 ; Only when the ESC has just started too, not after a restart of this Express
@@ -366,6 +370,9 @@
                     (refloat-tone-add "(if (< (secs-since 0) 30) " "nil" (tone-read TONE-STARTUP))
                 })
                 (refloat-tone-add "" "t" (tone-read TONE-HORN))
+                (setq refloat-horn-button (get-config 'horn-button))
+                (if (> refloat-horn-button 0) (setq refloat-tone-queue (append refloat-tone-queue (list
+                    (cons t (str-merge "{(setq fa-b " (str-from-n (+ refloat-horn-button 1) "%d") ")" refloat-tones-watch))))))
             })
             (if (and refloat-tone-queue (> (secs-since refloat-tone-time) 0.2)) {
                 (var next (first refloat-tone-queue))
@@ -383,13 +390,6 @@
 
 (defun refloat-control (jsy jsx bt-c bt-z is-rev)
     (can-send-stick can-id jsy jsx bt-c bt-z))
-
-(setq horn-player (fn (on)
-    (if (and (or on refloat-horn-on) (refloat-active) (vehicle-fresh) (not sim-active) (>= can-id 0)) {
-        (if (not refloat-horn-on) (can-cmd can-id "(fa-horn)"))
-        (canmsg-send can-id 2 (if on [1] [0]))
-        (setq refloat-horn-on on)
-    })))
 
 (defun refloat-stop () {
     (lighting-release)

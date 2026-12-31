@@ -111,7 +111,7 @@ def build_node_harness():
         "humidityEnabled", "gnssEnabled",
     ]
     widgets_combo = [
-        "bmsBackend", "ledModeStatus", "ledBrakeLightStyle",
+        "bmsBackend", "hornButton", "ledModeStatus", "ledBrakeLightStyle",
         "ledStatusType", "ledStatusWhiteOutput", "ledStatusTiming", "ledStatusStripType",
         "ledFrontType", "ledFrontWhiteOutput", "ledFrontTiming", "ledFrontStripType", "ledFrontHighbeamMode",
         "ledRearType", "ledRearWhiteOutput", "ledRearTiming", "ledRearStripType", "ledRearHighbeamMode",

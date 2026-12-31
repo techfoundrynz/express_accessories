@@ -101,14 +101,6 @@
 (expect lock 'locked)
 (setq pubmote-on-control nil)
 (expect (input-from nil 1234 t) nil)
-; The horn is the last byte.
-(def horn nil)
-(setq pubmote-on-horn (fn (on) (setq horn (list on))))
-(input-from pubmote-remote-mac 1234 nil)
-(expect horn '(nil))
-(bufset-u8 input 17 1)
-(input-from pubmote-remote-mac 1234 nil)
-(expect horn '(t))
 ; Lights page: the answer repeats the sequence number. Without a callback there is none.
 (def asked nil)
 (def lights-request [151 0 0 4 210 9 5 1 80 40 20])

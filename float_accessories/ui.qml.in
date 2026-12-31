@@ -2223,6 +2223,7 @@ Item {
             ledButton.currentIndex = rEnum("led_mode_button")
             syncColorPicker(ledButton, rInt("led_color_button"))
             ledModeStatus.currentIndex = rEnum("led_mode_status")
+            hornButton.currentIndex = rEnum("horn_button")
             ledMallGrabEnabled.checked = rBool("led_mall_grab_enabled")
             ledBrakeLightEnabled.checked = rBool("led_brake_light_enabled")
             ledBrakeLightMinAmps.value = rDbl("led_brake_light_min_amps")
@@ -7074,8 +7075,20 @@ Item {
 
                             FaCard {
                                 title: "Horn"
-                                subtitle: "Sounds from the motor while you hold the second button of the remote. On a Pubmote, set Double-press action to Horn (hold), then press twice and hold."
+                                subtitle: "Sounds from the motor while you hold a button of the remote."
                                 FaToneSlot { slot: 0 }
+
+                                Text { text: "Button"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
+                                FaComboBox {
+                                    id: hornButton
+                                    model: ["Off", "C", "Z"]
+                                    onActivated: markDirty("horn_button", currentIndex)
+                                }
+                                Text {
+                                    Layout.fillWidth: true; wrapMode: Text.WordWrap
+                                    color: theme.textSecondary; font.pixelSize: 13
+                                    text: "On a Pubmote, use Z and set its Double-press action to Z button (hold), then press twice and hold. Other remotes work too if they send their buttons to the ESC."
+                                }
                             }
 
                             FaCard {
@@ -7909,6 +7922,7 @@ Item {
         mCustomConf.updateParamBool("led_on", paramVal("led_on", ledOn.checked))
         mCustomConf.updateParamBool("led_highbeam_on", paramVal("led_highbeam_on", ledHighbeamOn.checked))
         mCustomConf.updateParamEnum("led_mode_status", paramVal("led_mode_status", ledModeStatus.currentIndex))
+        mCustomConf.updateParamEnum("horn_button", paramVal("horn_button", hornButton.currentIndex))
         mCustomConf.updateParamBool("led_mall_grab_enabled", paramVal("led_mall_grab_enabled", ledMallGrabEnabled.checked))
         mCustomConf.updateParamBool("led_brake_light_enabled", paramVal("led_brake_light_enabled", ledBrakeLightEnabled.checked))
         mCustomConf.updateParamDouble("led_brake_light_min_amps", paramVal("led_brake_light_min_amps", ledBrakeLightMinAmps.value))
