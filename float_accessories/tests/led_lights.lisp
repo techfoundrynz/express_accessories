@@ -28,6 +28,7 @@
 (defun integration-selected () selected)
 (defun battery-data-fresh () battery-fresh)
 (defun lighting-override-active () follow)
+(defun only-status-bar () nil)
 (defun get-config (key) (light-setting key))
 (defun set-config (key value) (setq saved (cons (list key value) saved)))
 (defun expect (actual wanted)
