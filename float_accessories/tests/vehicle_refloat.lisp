@@ -80,6 +80,51 @@
 (setq test-frames nil)
 (integration-control -1.0 1.0 0 1 0)
 (expect test-frames '((2114 2 2 35 255 0 0 1)))
+; Each press of bt-z starts the horn once.
+(expect test-controls 1)
+(integration-control 0.0 0.0 0 1 0)
+(expect test-controls 1)
+(integration-control 0.0 0.0 0 0 0)
+(integration-control 0.0 0.0 0 1 0)
+(expect test-controls 2)
+(integration-control 0.0 0.0 0 0 0)
+; What the ESC runs: the volts, and when they are set in 0.01 s.
+(def horn-code (str-merge refloat-horn-a refloat-horn-b))
+(expect (< (str-len horn-code) 500) t)
+(setq horn-code (str-replace (str-replace horn-code "(spawn " "(horn-spawn ") "(sleep " "(horn-sleep "))
+(def horn-tones nil)
+(def horn-faults 0)
+(def horn-duty 0.1)
+(def horn-held 1.0) ; seconds that bt-z is pressed
+(def horn-link 9.0) ; seconds until the link ends
+(defun horn-time () (- test-now 10.0))
+(defun horn-spawn (code) (code))
+(defun horn-sleep (seconds) (setq test-now (+ test-now seconds)))
+(defun get-duty () horn-duty)
+(defun get-remote-state () (list 0.0 0.0 0 (if (< (horn-time) horn-held) 1 0) 0 (max 0.0 (- (horn-time) horn-link))))
+(defun foc-play-tone (channel hz volts) {
+    (expect (list channel hz) '(1 600))
+    (if (and (= volts 0.0) (> horn-faults 0)) { (setq horn-faults (- horn-faults 1)) nil } {
+        (setq horn-tones (append horn-tones (list (list volts (to-i (+ (* 100 (horn-time)) 0.5))))))
+        t
+    })
+})
+(defun horn-run () {
+    (setq horn-tones nil)
+    (setq test-now 10.0)
+    (eval (read horn-code))
+    (setq test-now 10.0)
+    horn-tones
+})
+(expect (horn-run) '((2.0 0) (0.0 100)))
+(setq horn-held 9.0)
+(expect (horn-run) '((2.0 0) (0.0 200)))
+(setq horn-link 0.5)
+(expect (horn-run) '((2.0 0) (0.0 80)))
+(setq horn-duty -0.8)
+(setq horn-faults 5)
+(expect (horn-run) '((2.0 0) (0.0 10)))
+(setq test-frames nil)
 ; Without an ESC there is nobody to send it to.
 (setq test-frames nil)
 (setq can-id -1)

@@ -246,8 +246,25 @@
     })
 })
 
-(defun refloat-control (jsy jsx bt-c bt-z is-rev)
-    (can-send-stick can-id jsy jsx bt-c bt-z))
+; The horn: a tone from the motor while bt-z is pressed. The ESC runs this by itself
+; and reads bt-z there, so the tone also ends when the link or this Express fails.
+; It ends after 2 s, and near full duty, where it would cost torque. Volume 0 is
+; repeated because the ESC refuses it during a fault. Channel 0 is Refloat's own.
+; In two parts, as a string in the source can have at most 255 characters.
+(def refloat-horn-a "(spawn (fn () (let ((t0 (systime))) {
+(foc-play-tone 1 600 2.0)
+(loopwhile (and (< (secs-since t0) 2.0) (< (abs (get-duty)) 0.75) ")
+(def refloat-horn-b "(let ((r (get-remote-state))) (and (= (ix r 3) 1) (< (ix r 5) 0.3)))) (sleep 0.02))
+(loopwhile (not (foc-play-tone 1 600 0.0)) (sleep 0.02))})))")
+(def refloat-horn-on nil)
+
+(defun refloat-control (jsy jsx bt-c bt-z is-rev) {
+    (can-send-stick can-id jsy jsx bt-c bt-z)
+    (var on (= bt-z 1))
+    (if (and on (not refloat-horn-on) (>= can-id 0))
+        (can-cmd can-id (str-merge refloat-horn-a refloat-horn-b)))
+    (setq refloat-horn-on on)
+})
 
 (defun refloat-stop () {
     (lighting-release)
