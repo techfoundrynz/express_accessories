@@ -284,14 +284,14 @@
 ; Lights page of the remote. The answer has the state after the change, and the
 ; sequence number of the request.
 (defun pubmote-handle-lights (data is-ble)
-    (if (and pubmote-on-lights (>= (buflen data) 10)) {
+    (if (and pubmote-on-lights (>= (buflen data) 11)) {
         (pubmote-reset-last-activity-time)
-        (var state (pubmote-on-lights (bufget-u8 data 6) (bufget-u8 data 7) (bufget-u8 data 8) (bufget-u8 data 9)))
-        (var tmpbuf (bufcreate 10))
+        (var state (pubmote-on-lights (bufget-u8 data 6) (bufget-u8 data 7) (bufget-u8 data 8) (bufget-u8 data 9) (bufget-u8 data 10)))
+        (var tmpbuf (bufcreate 11))
         (bufset-u8 tmpbuf 0 PUBMOTE_CMD_LIGHTS_STATE)
         (bufset-i32 tmpbuf 1 (pubmote-get-cfg 'pubmote-secret-code))
         (bufset-u8 tmpbuf 5 (bufget-u8 data 5))
-        (looprange i 0 4 (bufset-u8 tmpbuf (+ 6 i) (ix state i)))
+        (looprange i 0 5 (bufset-u8 tmpbuf (+ 6 i) (ix state i)))
         (pubmote-send-packet (if is-ble '() pubmote-remote-mac) tmpbuf is-ble)
         (free tmpbuf)
     }))

@@ -429,8 +429,8 @@ in FA; **Standalone** disables the entire vehicle adapter.
 
 ### Pubmote remote
 
-**Board lights** on the remote switches the lights and the highbeam and sets the riding and
-idle brightness. It works like the same controls on the settings page: the change
+**Board lights** on the remote switches the lights and the highbeam and sets the riding,
+idle and status bar brightness. It works like the same controls on the settings page: the change
 applies at once and is saved about 0.75 s after the last one (`remote-lights` in
 `lib/lighting-control.lisp`).
 
