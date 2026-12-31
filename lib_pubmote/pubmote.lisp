@@ -107,6 +107,9 @@
     (if (not pubmote-wifi-enabled) {
         (pubmote-send-msg "WiFi disabled. Pubmote running in BLE-only mode.")
     } {
+        ; esp-now-start waits for this too, but stops all Lisp threads meanwhile. A board
+        ; without a GNSS receiver looks for one first, for about 11 s.
+        (loopwhile (not (main-init-done)) (sleep 0.05))
         (esp-now-start)
         ; Skip the peer registration for BLE-paired remotes (placeholder MAC)
         (if (pubmote-is-valid-espnow-mac pubmote-remote-mac) {
