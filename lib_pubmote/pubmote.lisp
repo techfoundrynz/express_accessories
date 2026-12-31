@@ -107,6 +107,8 @@
     (if (not pubmote-wifi-enabled) {
         (pubmote-send-msg "WiFi disabled. Pubmote running in BLE-only mode.")
     } {
+        ; esp-now-start blocks all threads until then: https://github.com/vedderb/vesc_express/issues/176
+        (loopwhile (not (main-init-done)) (sleep 0.05))
         (esp-now-start)
         ; Skip the peer registration for BLE-paired remotes (placeholder MAC)
         (if (pubmote-is-valid-espnow-mac pubmote-remote-mac) {
