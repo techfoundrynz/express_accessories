@@ -3,6 +3,8 @@ import QtQuick 2.12
 import QtQuick.Controls 2.12
 import QtQuick.Layouts 1.3
 import QtQuick.Controls.Material 2.2
+import QtQuick.Dialogs 1.3 as Dl
+import Qt.labs.settings 1.0 as QSettings
 import Vedder.vesc.commands 1.0
 import Vedder.vesc.configparams 1.0
 import Vedder.vesc.utility 1.0
@@ -512,6 +514,12 @@ Item {
         }
         signal userMoved(real newValue)
         signal userReleased(real newValue)
+        readonly property bool dragging: innerSlider.pressed
+
+        onValueChanged: {
+            if (!innerSlider.pressed && Math.abs(innerSlider.value - value) > 1e-9)
+                innerSlider.value = value
+        }
 
         Layout.fillWidth: true
         spacing: 5
@@ -1232,6 +1240,57 @@ Item {
     }
 
     // The lights and speed while riding, idle or starting up
+    // One of the two tones of the board
+    component FaToneSlot: ColumnLayout {
+        id: toneSlot
+        property int slot: 0
+        Layout.fillWidth: true
+        spacing: 11
+        readonly property var tone: toneEdits.hasOwnProperty(slot) ? toneEdits[slot] : savedTone(slot)
+        readonly property int chosen: tone ? findTone(tone.events) : -1
+        readonly property string playId: "slot" + slot
+        readonly property bool playing: tonePlaying === playId
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            FaComboBox {
+                id: toneCombo
+                enabled: !statusTimeout && boardTonesRead[toneSlot.slot]
+                model: (toneSlot.slot === 1 ? ["Off"] : []).concat(toneCatalog.map(function(t) { return t.name }))
+                readonly property int wanted: toneSlot.chosen + (toneSlot.slot === 1 ? 1 : 0)
+                onWantedChanged: currentIndex = wanted
+                onModelChanged: currentIndex = wanted
+                Component.onCompleted: currentIndex = wanted
+                onActivated: {
+                    var tone = toneCatalog[toneSlot.slot === 1 ? currentIndex - 1 : currentIndex]
+                    editTone(toneSlot.slot, tone || null, toneVolume.value)
+                }
+            }
+            FaButton {
+                Layout.minimumWidth: 72
+                enabled: !statusTimeout && integrationConnected && boardTonesRead[toneSlot.slot] && toneSlot.chosen >= 0
+                variant: toneSlot.playing ? "outline" : "default"
+                text: toneSlot.playing ? "Stop" : "Play"
+                onClicked: playTone(toneSlot.playId, toneCatalog[toneSlot.chosen], toneVolume.value)
+            }
+        }
+
+        FaSlider {
+            id: toneVolume
+            label: "Volume"
+            enabled: !statusTimeout && boardTonesRead[toneSlot.slot] && toneSlot.chosen >= 0
+            from: 0.4; to: 4.0; stepSize: 0.2
+            formatValue: function(v) { return Math.round(v / 4 * 100) + "%" }
+            readonly property real wanted: (toneSlot.tone || savedTone(toneSlot.slot) || { volume: 2 }).volume
+            onWantedChanged: if (!toneVolume.dragging) value = wanted
+            Component.onCompleted: value = wanted
+            onUserReleased: function(v) {
+                if (toneSlot.chosen >= 0) editTone(toneSlot.slot, toneCatalog[toneSlot.chosen], v)
+            }
+        }
+    }
+
     component FaScene: ColumnLayout {
         id: sceneRoot
         property string suffix: "" // Of the setting names
@@ -1318,6 +1377,8 @@ Item {
     property var savingParams: null   // changes sent to the board, until it confirms them
     property bool savedLedEnabled: false
     property bool hasUnsavedLedHardwareChanges: false
+    readonly property int unsavedCount: dirtyCount + Object.keys(toneEdits).length
+    readonly property bool saving: !!savingParams || Object.keys(savingTones).length > 0
     property string saveToastText: ""
 
     readonly property var ledHardwareParamKeys: [
@@ -1676,6 +1737,12 @@ Item {
     property int integrationLastStatusTime: 0
     property int pubmoteLastStatusTime: 0
     readonly property bool integrationConnected: integrationConnectionState === 2
+    onIntegrationConnectedChanged: {
+        if (!integrationConnected && tonePlaying !== "") {
+            tonePlayTimer.stop()
+            tonePlaying = ""
+        }
+    }
     property int integrationConnectionState: 1
     readonly property bool integrationEnabled: integrationSelector.currentIndex > 0
     property bool pubmoteConnected: false
@@ -1831,6 +1898,10 @@ Item {
     onStatusTimeoutChanged: {
         if (statusTimeout) {
             if (ledTryActive) stopLedTry(false)
+            if (tonePlaying !== "") {
+                tonePlayTimer.stop()
+                tonePlaying = ""
+            }
             gpioTarget = ""
             ssbmsBleLinkConnected = false
             ssbmsTelemetry = null
@@ -2126,6 +2197,7 @@ Item {
             ledButton.currentIndex = rEnum("led_mode_button")
             syncColorPicker(ledButton, rInt("led_color_button"))
             ledModeStatus.currentIndex = rEnum("led_mode_status")
+            hornButton.currentIndex = rEnum("horn_button")
             ledMallGrabEnabled.checked = rBool("led_mall_grab_enabled")
             ledBrakeLightEnabled.checked = rBool("led_brake_light_enabled")
             ledBrakeLightMinAmps.value = rDbl("led_brake_light_min_amps")
@@ -2245,6 +2317,7 @@ Item {
             loadedParams = snap
             dirtyParams = ({})
             dirtyCount = 0
+            toneEdits = ({})
             savedLedEnabled = !!snap["led_enabled"]
             hasUnsavedLedHardwareChanges = false
             readConfig = true
@@ -2277,6 +2350,7 @@ Item {
 
     Component.onDestruction: {
         if (ledTryActive) stopLedTry(true)
+        if (tonePlaying !== "" && !statusTimeout) sendTone(3, 0, null, 0)
     }
 
     Timer {
@@ -2291,7 +2365,10 @@ Item {
             lastStatusTime++
             integrationLastStatusTime++
             pubmoteLastStatusTime++
-            if (lastStatusTime > 2) statusTimeout = true
+            if (lastStatusTime > 2) {
+                statusTimeout = true
+                boardTonesRead = [false, false]
+            }
             if (lastStatusTime > 60) wasConnected = false
         }
     }
@@ -2352,6 +2429,505 @@ Item {
                 sendCode(String.fromCharCode(102) + String.fromCharCode(1) + "(pubmote-pair -2)")
                 pubmotePairPopup.close()
             }
+        }
+    }
+
+    // ---- Tones ----
+    // The library is kept by VESC Tool on this device. The board has only the horn and the
+    // startup tone, see lib/tones.lisp for the format. Times are in ms here, keys are MIDI keys.
+    readonly property int toneMaxEvents: 150
+    readonly property int toneMaxTime: 10000
+    readonly property int toneMinTime: 500      // Of a part of a MIDI file
+    readonly property int toneMaxName: 24
+    property var toneLibrary: []                // {name, events}
+    property var boardTones: [null, null]       // {name, volume, events}: horn, startup
+    property var boardTonesRead: [false, false]
+    property var toneEdits: ({})                // Slot: tone, or null for none. Not saved yet.
+    property var savingTones: ({})              // Those sent to the board, until it confirms them
+    property string tonePlaying: ""
+    // For a tone that is not in a slot
+    readonly property real tonePreviewVolume: (toneEdits[0] || savedTone(0)).volume
+    property var toneImport: null               // {notes, length}: the MIDI file in the dialog
+    readonly property var tonePresets: makeTonePresets()
+    readonly property var toneCatalog: tonePresets.concat(toneLibrary)
+
+    QSettings.Settings {
+        id: toneSettings
+        category: "FloatAccessories"
+        property string tones: "[]"
+        Component.onCompleted: toneLibrary = loadToneLibrary(tones)
+    }
+
+    Timer {
+        id: tonePlayTimer
+        onTriggered: tonePlaying = ""
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        triggeredOnStart: true
+        running: !statusTimeout && tabBar.currentIndex === 1 && activeConfigSection === 6
+            && !(boardTonesRead[0] && boardTonesRead[1])
+        onTriggered: sendTone(0, 0, null, 0)
+    }
+
+    function makeTonePresets() {
+        // [key, ms] one after the other, key 0 is a rest. A horn repeats while the button is held.
+        function preset(name, steps) {
+            var notes = [], at = 0
+            for (var i = 0; i < steps.length; i++) {
+                if (steps[i][0]) notes.push({ at: at, end: at + steps[i][1], key: steps[i][0], level: 1 })
+                at += steps[i][1]
+            }
+            return { name: name, events: toneEvents(notes, 0, at, 1) }
+        }
+        return [
+            { name: "Steady Horn", events: [0, 63, 74, 100, 63, 74] },  // As on a board without a horn
+            preset("Two-Tone Horn", [[76, 250], [72, 250]]),
+            preset("Double Beep", [[81, 90], [0, 60], [81, 90], [0, 260]]),
+            preset("Bicycle Bell", [[96, 60], [91, 60], [96, 60], [91, 60], [96, 60], [91, 60], [0, 300]]),
+            preset("Siren", [[69, 120], [71, 120], [73, 120], [75, 120], [77, 120], [75, 120], [73, 120], [71, 120]]),
+            preset("Power Up", [[60, 90], [64, 90], [67, 90], [72, 90], [76, 90], [79, 260]]),
+            preset("Chime", [[76, 180], [72, 180], [79, 420]]),
+            preset("Fanfare", [[67, 120], [0, 30], [67, 120], [0, 30], [67, 120], [72, 300], [67, 150], [72, 450]]),
+            preset("Westminster", [[76, 400], [72, 400], [74, 400], [67, 800], [67, 400], [74, 400], [76, 400], [72, 800]])
+        ]
+    }
+
+    // The notes of a MIDI file, without the drums. Throws when it is not one.
+    function parseMidi(b) {
+        var p = 0
+        function u(count) {
+            var v = 0
+            while (count--) {
+                if (p >= b.length) throw new Error("The MIDI file is incomplete.")
+                v = v * 256 + b[p++]
+            }
+            return v
+        }
+        function varLen() {
+            var v = 0
+            for (var i = 0; i < 4; i++) {
+                var c = u(1)
+                v = v * 128 + (c & 127)
+                if (!(c & 128)) break
+            }
+            return v
+        }
+        if (b.length < 14 || u(4) !== 0x4D546864) throw new Error("This is not a MIDI file.")
+        var headerSize = u(4)
+        u(4)
+        var division = u(2)
+        p = 8 + headerSize
+        var tempos = [{ tick: 0, us: 500000 }], notes = []
+        while (p + 8 <= b.length) {
+            var isTrack = u(4) === 0x4D54726B
+            var size = u(4)
+            var end = Math.min(p + size, b.length)
+            var tick = 0, status = 0, open = {}
+            while (isTrack && p < end) {
+                tick += varLen()
+                if (b[p] & 128) status = u(1)
+                if (status === 0xFF) {
+                    var type = u(1), length = varLen()
+                    if (type === 0x51 && length === 3) tempos.push({ tick: tick, us: u(3) })
+                    else p += length
+                } else if (status >= 0xF0) {
+                    var skip = varLen()
+                    p += skip
+                } else if (status >= 0x80) {
+                    var kind = status >> 4, channel = status & 15, key = u(1)
+                    var value = kind === 12 || kind === 13 ? 0 : u(1)
+                    if (channel !== 9 && (kind === 8 || kind === 9)) {
+                        var id = channel * 128 + key
+                        if (open[id]) open[id].end = tick
+                        delete open[id]
+                        if (kind === 9 && value > 0) {
+                            open[id] = { at: tick, end: -1, key: key, level: value / 127 }
+                            notes.push(open[id])
+                        }
+                    }
+                } else {
+                    throw new Error("The MIDI file is damaged.")
+                }
+            }
+            for (var held in open) open[held].end = tick
+            p = end
+        }
+        if (notes.length === 0) throw new Error("The MIDI file has no notes.")
+
+        tempos.sort(function(x, y) { return x.tick - y.tick })
+        var fixed = division & 0x8000 ? 1000 / ((256 - (division >> 8)) * (division & 255)) : 0  // ms per tick
+        function time(tick) {
+            if (fixed) return tick * fixed
+            var ms = 0
+            for (var i = 0; i < tempos.length && tempos[i].tick < tick; i++) {
+                var until = i + 1 < tempos.length ? Math.min(tick, tempos[i + 1].tick) : tick
+                ms += (until - tempos[i].tick) * tempos[i].us / 1000 / division
+            }
+            return ms
+        }
+        var loudest = 0
+        notes.forEach(function(n) { loudest = Math.max(loudest, n.level) })
+        notes.forEach(function(n) { n.at = time(n.at); n.end = time(n.end); n.level /= loudest })
+        notes.sort(function(x, y) { return x.at - y.at })
+        var first = notes[0].at
+        notes.forEach(function(n) { n.at -= first; n.end -= first })
+        return notes
+    }
+
+    // The part from..to of the notes as events for the motor, with at most this many voices.
+    // When there are too many notes at once, the highest are kept: that is usually the melody.
+    function toneEvents(notes, from, to, voices) {
+        var changes = [], playing = [], i
+        function change(tick, voice, level, key) { changes.push([tick, changes.length, voice * 64 + level, key]) }
+        var part = notes.filter(function(n) { return n.end > from && n.at < to && n.end > n.at })
+            .map(function(n) {
+                var at = Math.round((Math.max(n.at, from) - from) / 10)
+                return { at: at, end: Math.max(at + 1, Math.round((Math.min(n.end, to) - from) / 10)), key: n.key,
+                         level: Math.max(16, Math.round(n.level * 63)) }
+            }).sort(function(x, y) { return x.at - y.at || y.key - x.key })
+        part.forEach(function(n) {
+            var voice = -1
+            for (i = 0; i < voices; i++)  // The one that has just ended, so that its silence is not needed
+                if ((!playing[i] || playing[i].end <= n.at)
+                        && (voice < 0 || !playing[voice] || (playing[i] && playing[i].end > playing[voice].end))) voice = i
+            if (voice < 0) {
+                voice = 0
+                for (i = 1; i < voices; i++) if (playing[i].key < playing[voice].key) voice = i
+                if (playing[voice].key >= n.key) return
+            } else if (playing[voice]) {
+                // The same key again needs a gap to be heard as a new note
+                var last = playing[voice]
+                if (last.key === n.key) change(Math.max(last.at + 1, Math.min(last.end, n.at - 2)), voice, 0, last.key)
+                else if (n.at - last.end > 2) change(last.end, voice, 0, last.key)
+            }
+            change(n.at, voice, n.level, n.key)
+            playing[voice] = n
+        })
+        for (i = 0; i < voices; i++) if (playing[i]) change(playing[i].end, i, 0, playing[i].key)
+        change(Math.round((to - from) / 10), 0, 0, 69)  // The rest at the end counts when a horn repeats
+        changes.sort(function(x, y) { return x[0] - y[0] || x[1] - y[1] })
+
+        var events = [], now = 0, same = [0, 69]
+        changes.forEach(function(c) {
+            for (; c[0] - now > 255; now += 255) events.push(255, same[0], same[1])
+            events.push(c[0] - now, c[2], c[3])
+            now = c[0]
+            same = [c[2], c[3]]
+        })
+        return events
+    }
+
+    // As many voices as fit, and a shorter part when even one is too much
+    function fitTone(notes, from, to) {
+        var length = 0
+        notes.forEach(function(n) { length = Math.max(length, n.end) })
+        var part = Math.min(toneMaxTime, Math.min(to, length) - from), time = part, voices = 3
+        for (;;) {
+            var events = toneEvents(notes, from, from + time, voices)
+            if (events.length <= 3 * toneMaxEvents) return { events: events, voices: voices, cut: time < part }
+            if (voices > 1) voices--
+            else time *= 0.9
+        }
+    }
+
+    function toneTime(events) {
+        var time = 0
+        for (var i = 0; i < events.length; i += 3) time += events[i] * 10
+        return time
+    }
+
+    function toneSummary(events) { return (toneTime(events) / 1000).toFixed(1) + " s" }
+
+    function validTone(tone) {
+        return !!tone && typeof tone.name === "string" && Array.isArray(tone.events) && tone.events.length > 0
+            && tone.events.length % 3 === 0 && tone.events.length <= 3 * toneMaxEvents
+    }
+
+    function loadToneLibrary(text) {
+        try { return JSON.parse(text).filter(validTone) } catch (e) { return [] }
+    }
+
+    function setToneLibrary(tones) {
+        toneLibrary = tones
+        toneSettings.tones = JSON.stringify(tones)
+    }
+
+    function findTone(events) {
+        for (var i = 0; i < toneCatalog.length; i++)
+            if (toneCatalog[i].events.join() === events.join()) return i
+        return -1
+    }
+
+    // A tone is known by its notes. The name only has to be another one.
+    function addTone(name, events) {
+        if (findTone(events) >= 0) return
+        name = name.replace(/[^\x20-\x7E]/g, "").trim().substring(0, toneMaxName) || "Tone"
+        var free = name, names = toneCatalog.map(function(t) { return t.name })
+        for (var i = 2; names.indexOf(free) >= 0; i++) free = name.substring(0, toneMaxName - 3) + " " + i
+        setToneLibrary(toneLibrary.concat([{ name: free, events: events }]))
+    }
+
+    // A board without a horn plays the first preset, one without a startup tone is silent
+    function savedTone(slot) {
+        return boardTones[slot] || (slot === 0 ? { name: tonePresets[0].name, events: tonePresets[0].events, volume: 2 } : null)
+    }
+
+    function sameTone(a, b) {
+        if (!a || !b) return !a && !b
+        return a.events.join() === b.events.join() && Math.round(a.volume * 10) === Math.round(b.volume * 10)
+    }
+
+    function usesTone(slot, events) {
+        return [boardTones[slot], toneEdits[slot]].some(function(t) { return !!t && t.events.join() === events.join() })
+    }
+
+    function editTone(slot, tone, volume) {
+        if (statusTimeout || !boardTonesRead[slot]) return
+        var edits = Object.assign({}, toneEdits)
+        edits[slot] = tone ? { name: tone.name, events: tone.events, volume: volume } : null
+        if (!savingTones.hasOwnProperty(slot) && sameTone(edits[slot], savedTone(slot))) delete edits[slot]
+        toneEdits = edits
+        if (tonePlaying === "slot" + slot) playTone(tonePlaying, null, 0)
+    }
+
+    // From the board: 102, 4, slot, tone. A tone that this device does not have joins the library.
+    function applyBoardTone(bytes) {
+        var slot = bytes[2], tone = null
+        if (slot > 1) return
+        if (bytes.length > 6 && bytes[3] === 1) {
+            var start = 6 + bytes[5], name = ""
+            for (var i = 6; i < start; i++) name += String.fromCharCode(bytes[i])
+            tone = { name: name, volume: bytes[4] / 10, events: Array.prototype.slice.call(bytes, start) }
+            if (!validTone(tone)) tone = null
+        }
+        var tones = boardTones.slice(), read = boardTonesRead.slice()
+        tones[slot] = tone
+        read[slot] = true
+        boardTones = tones
+        boardTonesRead = read
+        if (tone) addTone(tone.name, tone.events)
+        if (toneEdits.hasOwnProperty(slot) && sameTone(toneEdits[slot], savedTone(slot))) {
+            var edits = Object.assign({}, toneEdits)
+            delete edits[slot]
+            toneEdits = edits
+        }
+        if (savingTones.hasOwnProperty(slot) && sameTone(savingTones[slot], savedTone(slot))) {
+            var left = Object.assign({}, savingTones)
+            delete left[slot]
+            savingTones = left
+            saveConfirmed()
+        }
+    }
+
+    // To the board: what is 0 to ask, 1 to save (no tone empties the slot), 2 to play, 3 to stop
+    function sendTone(what, slot, tone, volume) {
+        if (installer) return
+        var bytes = [102, 4, what, slot]
+        if (tone) {
+            bytes.push(1, Math.round(volume * 10), tone.name.length)
+            for (var i = 0; i < tone.name.length; i++) bytes.push(tone.name.charCodeAt(i))
+            bytes = bytes.concat(tone.events)
+        }
+        mCommands.sendCustomAppData(new Uint8Array(bytes).buffer)
+    }
+
+    function playTone(id, tone, volume) {
+        if (tonePlaying === id) {
+            tonePlayTimer.stop()
+            tonePlaying = ""
+            sendTone(3, 0, null, 0)
+            return
+        }
+        sendTone(2, 0, tone, volume)
+        tonePlaying = id
+        tonePlayTimer.interval = toneTime(tone.events) + 500
+        tonePlayTimer.restart()
+    }
+
+    // The slider that was moved takes the other one along when the part gets too short or too long
+    function moveTonePart(moved, other) {
+        var least = moved === toneImportStart ? toneMinTime : -toneMaxTime
+        var most = moved === toneImportStart ? toneMaxTime : -toneMinTime
+        other.value = Math.max(other.from, Math.min(other.to, moved.value + most, Math.max(moved.value + least, other.value)))
+        if (tonePlaying === "import") playTone("import", null, 0)
+    }
+
+    function openMidi(url) {
+        try {
+            var path = String(url)
+            if (path.indexOf("file:") === 0) path = decodeURIComponent(path.replace(/^file:\/*/, Qt.platform.os === "windows" ? "" : "/"))
+            var bytes = new Uint8Array(Utility.readAllFromFile(path))
+            if (bytes.length === 0) throw new Error("The file could not be read.")
+            if (bytes.length > 1000000) throw new Error("The file is too large.")
+            var notes = parseMidi(bytes), length = 0
+            notes.forEach(function(n) { length = Math.max(length, n.end) })
+            toneImportStart.value = 0
+            toneImport = { notes: notes, length: length }
+            toneImportEnd.value = Math.min(toneMaxTime, toneImportEnd.to)
+            toneImportName.text = path.indexOf("content:") === 0 ? "My Tone"
+                : path.replace(/^.*[\/\\]/, "").replace(/\.\w+$/, "").substring(0, toneMaxName)
+            toneImportDialog.open()
+        } catch (e) {
+            VescIf.emitMessageDialog("Import MIDI File", e.message, false, false)
+        }
+    }
+
+    Dl.FileDialog {
+        id: toneFileDialog
+        title: "Choose a MIDI File"
+        nameFilters: ["MIDI files (*.mid *.midi)", "All files (*)"]
+        selectExisting: true
+        selectMultiple: false
+        onAccepted: openMidi(fileUrl)
+    }
+
+    Dialog {
+        id: toneImportDialog
+        modal: true
+        focus: true
+        Overlay.modal: Rectangle { color: theme.modalOverlay }
+        x: Math.round((parent.width - width) / 2)
+        y: Math.round((parent.height - height) / 2)
+        width: Math.min(container.width - 24, 360)
+        padding: 18
+        readonly property var fitted: toneImport ? fitTone(toneImport.notes, toneImportStart.value, toneImportEnd.value) : null
+
+        background: Rectangle {
+            color: theme.cardBg
+            radius: theme.cardRadius
+            border.color: theme.cardBorder
+            border.width: 1
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 14
+
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "Import MIDI File"
+                color: theme.textPrimary
+                font.pixelSize: 16
+                font.bold: true
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 5
+                Text {
+                    text: "Name"
+                    color: theme.textSecondary
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+                TextField {
+                    id: toneImportName
+                    Layout.fillWidth: true
+                    implicitHeight: 44
+                    maximumLength: toneMaxName
+                    selectByMouse: true
+                    leftPadding: 13
+                    rightPadding: 13
+                    topPadding: 0
+                    bottomPadding: 0
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: theme.textPrimary
+                    font.pixelSize: 14
+                    onAccepted: focus = false
+                    background: Rectangle {
+                        radius: theme.ctrlRadius
+                        color: theme.inputBg
+                        border.width: 1
+                        border.color: toneImportName.activeFocus ? theme.accentBright : theme.inputBorder
+                    }
+                }
+            }
+
+            FaSlider {
+                id: toneImportStart
+                label: "Start"
+                visible: toneImportEnd.visible
+                from: 0; to: toneImportEnd.to - toneMinTime; stepSize: 250
+                nudgeStep: 250; showNudge: true
+                formatValue: toneImportEnd.formatValue
+                onUserMoved: moveTonePart(toneImportStart, toneImportEnd)
+            }
+
+            FaSlider {
+                id: toneImportEnd
+                label: "End"
+                visible: !!toneImport && toneImport.length > 2 * toneMinTime
+                from: toneMinTime; to: toneImport ? Math.max(2 * toneMinTime, Math.ceil(toneImport.length / 250) * 250) : toneMaxTime
+                stepSize: 250; nudgeStep: 250; showNudge: true
+                formatValue: function(v) {
+                    var secs = v / 1000 % 60
+                    return Math.floor(v / 60000) + ":" + (secs < 10 ? "0" : "") + secs.toFixed(2)
+                }
+                onUserMoved: moveTonePart(toneImportEnd, toneImportStart)
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: theme.textSecondary
+                    font.pixelSize: 13
+                    text: toneImportDialog.fitted ? toneSummary(toneImportDialog.fitted.events) + " · "
+                        + (toneImportDialog.fitted.voices === 1 ? "1 note" : toneImportDialog.fitted.voices + " notes") + " at a time"
+                        + (toneImportDialog.fitted.cut ? " · shortened, too many notes" : "") : ""
+                }
+                Text {
+                    visible: statusTimeout || !integrationConnected
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: theme.textMuted
+                    font.pixelSize: 12
+                    text: "Connect to the board and Refloat to preview."
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                FaButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    text: "Cancel"
+                    onClicked: toneImportDialog.close()
+                }
+                FaButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    enabled: !statusTimeout && integrationConnected && !!toneImportDialog.fitted
+                    variant: tonePlaying === "import" ? "outline" : "default"
+                    text: tonePlaying === "import" ? "Stop" : "Play"
+                    onClicked: playTone("import", { name: "", events: toneImportDialog.fitted.events }, tonePreviewVolume)
+                }
+                FaButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    variant: "primary"
+                    enabled: !!toneImportDialog.fitted
+                    text: "Add"
+                    onClicked: {
+                        var events = toneImportDialog.fitted.events
+                        var already = findTone(events) >= 0
+                        if (!already) addTone(toneImportName.text, events)
+                        toneImportDialog.close()
+                        showSaveToast(already ? "Tone already in list" : "Tone added to My Tones")
+                    }
+                }
+            }
+        }
+        onClosed: {
+            if (tonePlaying === "import") playTone("import", null, 0)
+            toneImport = null
         }
     }
 
@@ -3800,7 +4376,7 @@ Item {
         color: theme.winBg
     }
 
-    property int activeConfigSection: 0 // 0 Lights, 1 Pubmote, 2 BMS, 3 Logging, 4 GNSS, 5 Humidity
+    property int activeConfigSection: 0 // 0 Lights, 1 Pubmote, 2 BMS, 3 Logging, 4 GNSS, 5 Humidity, 6 Tones
     property int lightsSubTab: 0        // 0 Effects, 1 Behavior, 2 Strips
 
     ColumnLayout {
@@ -3817,7 +4393,7 @@ Item {
             if (!readConfig) return
             if (tabBar.currentIndex === 0 && !hasControlContent) {
                 tabBar.currentIndex = enabledFeatureCount > 0 ? 1 : 2
-            } else if (tabBar.currentIndex === 1 && enabledFeatureCount === 0) {
+            } else if (tabBar.currentIndex === 1 && container.enabledIndices.length === 0) {
                 tabBar.currentIndex = hasControlContent ? 0 : 2
             }
         }
@@ -4150,7 +4726,7 @@ Item {
                 Repeater {
                     model: [
                         { label: qsTr("Control"), showDot: false },
-                        { label: qsTr("Configure"), showDot: dirtyCount > 0 },
+                        { label: qsTr("Configure"), showDot: unsavedCount > 0 },
                         { label: qsTr("Settings"), showDot: false }
                     ]
 
@@ -4209,7 +4785,7 @@ Item {
             Layout.fillWidth: true
             implicitHeight: 50
             color: theme.winBg
-            visible: packageReady && tabBar.currentIndex === 1 && mainLayout.enabledFeatureCount > 0
+            visible: packageReady && tabBar.currentIndex === 1 && container.enabledIndices.length > 0
 
             Flickable {
                 id: featureChipFlick
@@ -4257,7 +4833,8 @@ Item {
                             { idx: 2, label: qsTr("BMS"),      on: bmsEnabled.checked },
                             { idx: 3, label: qsTr("Logging"),  on: logEnabled.checked },
                             { idx: 4, label: qsTr("GNSS"),     on: gnssEnabled.checked },
-                            { idx: 5, label: qsTr("Humidity"), on: humidityEnabled.checked }
+                            { idx: 5, label: qsTr("Humidity"), on: humidityEnabled.checked },
+                            { idx: 6, label: qsTr("Tones"),    on: integrationSelector.currentIndex === 1 }
                         ]
 
                         Rectangle {
@@ -4559,7 +5136,7 @@ Item {
                         spacing: 14
 
                         FaCard {
-                            visible: mainLayout.enabledFeatureCount === 0
+                            visible: container.enabledIndices.length === 0
                             title: "No Accessories Enabled"
                             subtitle: "Enable your installed accessories in Settings to configure them here."
                             FaButton {
@@ -6489,6 +7066,146 @@ Item {
                                 }
                             }
                         }
+
+                        // -------- CONFIG 6: TONES --------
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 14
+                            visible: integrationSelector.currentIndex === 1 && activeConfigSection === 6
+
+                            FaBanner {
+                                visible: statusTimeout || !boardTonesRead[0] || !boardTonesRead[1] || !integrationConnected
+                                kind: !statusTimeout && boardTonesRead[0] && boardTonesRead[1] ? "warn" : "info"
+                                text: statusTimeout
+                                    ? "Connect to the board to view or change its tones."
+                                    : (!boardTonesRead[0] || !boardTonesRead[1])
+                                        ? "Reading tones from the board…"
+                                        : "Refloat is not connected. Play needs Refloat."
+                            }
+
+                            FaCard {
+                                title: "Horn"
+                                subtitle: "Sounds from the motor while you hold a button of the remote."
+                                FaToneSlot { slot: 0 }
+
+                                Text { text: "Button"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
+                                FaComboBox {
+                                    id: hornButton
+                                    model: ["Off", "C", "Z"]
+                                    onActivated: markDirty("horn_button", currentIndex)
+                                }
+                                Text {
+                                    Layout.fillWidth: true; wrapMode: Text.WordWrap
+                                    color: theme.textSecondary; font.pixelSize: 13
+                                    text: "Off by default. On a Pubmote, choose Z and set its Double-press action to Z button (hold), then press twice and hold. Other remotes work too if they send their buttons to the ESC."
+                                }
+                            }
+
+                            FaCard {
+                                title: "Startup Tone"
+                                subtitle: "Plays once when you switch the board on."
+                                FaToneSlot { slot: 1 }
+                            }
+
+                            FaCard {
+                                title: "My Tones"
+                                subtitle: "Saved in VESC Tool on this device. Tones on the board are added here automatically."
+
+                                FaButton {
+                                    Layout.fillWidth: true
+                                    variant: "outline"
+                                    text: "Import MIDI File"
+                                    onClicked: {
+                                        toneFileDialog.close()
+                                        toneFileDialog.open()
+                                    }
+                                }
+
+                                Text {
+                                    visible: toneLibrary.length === 0
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    color: theme.textSecondary
+                                    font.pixelSize: 13
+                                    text: "No custom tones yet. Built-in presets are already in the lists above."
+                                }
+
+                                Repeater {
+                                    model: toneLibrary
+                                    delegate: Rectangle {
+                                        id: toneItem
+                                        Layout.fillWidth: true
+                                        radius: 10
+                                        color: theme.surface2
+                                        border.width: 1
+                                        border.color: theme.cardBorder
+                                        implicitHeight: toneRow.implicitHeight + 16
+
+                                        readonly property bool isHorn: usesTone(0, modelData.events)
+                                        readonly property bool isStartup: usesTone(1, modelData.events)
+                                        readonly property bool inUse: isHorn || isStartup
+                                        readonly property string useLabel: isHorn && isStartup ? "Horn & Startup" : isHorn ? "Horn" : isStartup ? "Startup" : ""
+                                        readonly property string playId: "library:" + modelData.name
+                                        readonly property bool playing: tonePlaying === playId
+
+                                        RowLayout {
+                                            id: toneRow
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 10
+                                            spacing: 8
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 2
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: modelData.name
+                                                    color: theme.textPrimary
+                                                    font.pixelSize: 14
+                                                    font.bold: true
+                                                    elide: Text.ElideRight
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: toneSummary(modelData.events) + (toneItem.useLabel ? " · " + toneItem.useLabel : "")
+                                                    color: theme.textSecondary
+                                                    font.pixelSize: 12
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            FaButton {
+                                                compact: true
+                                                implicitHeight: 44
+                                                Layout.minimumWidth: 56
+                                                enabled: !statusTimeout && integrationConnected
+                                                variant: toneItem.playing ? "outline" : "default"
+                                                text: toneItem.playing ? "Stop" : "Play"
+                                                onClicked: playTone(toneItem.playId, modelData, tonePreviewVolume)
+                                            }
+
+                                            FaButton {
+                                                compact: true
+                                                implicitHeight: 44
+                                                variant: "danger"
+                                                enabled: !toneItem.inUse
+                                                text: "Delete"
+                                                onClicked: {
+                                                    var targetName = modelData.name
+                                                    askConfirm("Delete Tone?", "Delete \"" + targetName + "\" from this device?", "Delete", true, function() {
+                                                        if (tonePlaying === "library:" + targetName) playTone(tonePlaying, null, 0)
+                                                        setToneLibrary(toneLibrary.filter(function(t) { return t.name !== targetName }))
+                                                    })
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -6783,7 +7500,7 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: dirtyCount > 0 && !statusTimeout
+                    visible: unsavedCount > 0 && !statusTimeout
                     spacing: 8
 
                     Rectangle {
@@ -6794,7 +7511,7 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: dirtyCount + (dirtyCount === 1 ? " unsaved change" : " unsaved changes")
+                        text: unsavedCount + (unsavedCount === 1 ? " unsaved change" : " unsaved changes")
                         color: theme.warn
                         font.pixelSize: 13
                         font.bold: true
@@ -6805,7 +7522,7 @@ Item {
                         variant: "ghost"
                         text: "Discard"
                         onClicked: askConfirm("Discard Unsaved Changes?",
-                                              "Revert your " + dirtyCount + " unsaved " + (dirtyCount === 1 ? "change" : "changes") + " back to the board's saved settings?",
+                                              "Revert your " + unsavedCount + " unsaved " + (unsavedCount === 1 ? "change" : "changes") + " back to the board's saved settings?",
                                               "Discard", true, function() {
                             applyConfigFromParams()
                             showSaveToast("Changes discarded")
@@ -6820,9 +7537,9 @@ Item {
                     FaButton {
                         id: saveConfigBtn
                         Layout.fillWidth: true
-                        variant: dirtyCount > 0 && !statusTimeout ? "primary" : "default"
-                        text: statusTimeout ? "Not Connected" : savingParams ? "Saving..." : (dirtyCount > 0 ? "Save Config" : "Saved")
-                        enabled: readConfig && !statusTimeout && !savingParams
+                        variant: unsavedCount > 0 && !statusTimeout ? "primary" : "default"
+                        text: statusTimeout ? "Not Connected" : saving ? "Saving..." : (unsavedCount > 0 ? "Save Config" : "Saved")
+                        enabled: readConfig && !statusTimeout && !saving
                         onClicked: {
                             if (owBmsEnabled && !acceptTOS) {
                                 pendingSaveAfterTos = true
@@ -6885,7 +7602,7 @@ Item {
                                 height: 44
                                 contentItem: Text { text: parent.text; color: theme.textPrimary; font.pixelSize: 14; verticalAlignment: Text.AlignVCenter }
                                 onTriggered: {
-                                    if (dirtyCount > 0) {
+                                    if (unsavedCount > 0) {
                                         askConfirm("Reload Config from Board?",
                                                   "You have unsaved changes. Reloading will discard them.",
                                                   "Reload", true, function() {
@@ -6942,14 +7659,21 @@ Item {
 
     // ---- Save Helper ----
     function performSaveConfig() {
-        if (!requireCustomConf()) return
-        if (pinConfigError !== "") {
-            VescIf.emitMessageDialog("Invalid GPIO", pinConfigError, false, false)
-            return
+        var tonesOnly = dirtyCount === 0 && unsavedCount > 0
+        if (!tonesOnly) {
+            if (!requireCustomConf()) return
+            if (pinConfigError !== "") {
+                VescIf.emitMessageDialog("Invalid GPIO", pinConfigError, false, false)
+                return
+            }
         }
+        savingTones = Object.assign({}, toneEdits)
+        for (var slot in savingTones)
+            sendTone(1, Number(slot), savingTones[slot], savingTones[slot] ? savingTones[slot].volume : 0)
+        saveTimeoutTimer.restart()
+        if (tonesOnly) return
         writeConfigToParams()
         savingParams = Object.assign({}, dirtyParams)
-        saveTimeoutTimer.restart()
         mCommands.customConfigSet(faConfigIndex, mCustomConf)
     }
 
@@ -6964,8 +7688,15 @@ Item {
         function onCustomConfigAckReceived(confId) { configSaveConfirmed() }
     }
 
+    function saveConfirmed() {
+        if (saving) return
+        saveTimeoutTimer.stop()
+        showSaveToast("Config saved to board")
+    }
+
     function configSaveTimedOut() {
         savingParams = null
+        savingTones = ({})
         VescIf.emitMessageDialog("Config Not Confirmed",
             "The board did not confirm the save. Your changes are still on this page. Check the connection and save again.",
             false, false)
@@ -6973,7 +7704,6 @@ Item {
 
     function configSaveConfirmed() {
         if (!savingParams) return
-        saveTimeoutTimer.stop()
         var sent = savingParams, lp = loadedParams, d = dirtyParams
         savingParams = null
         for (var k in sent) {
@@ -6986,7 +7716,7 @@ Item {
         dirtyCount = Object.keys(d).length
         savedLedEnabled = !!lp["led_enabled"]
         hasUnsavedLedHardwareChanges = computeUnsavedLedHardware(d)
-        showSaveToast("Config saved to board")
+        saveConfirmed()
 
         if (ssbmsBleSelected && (expressBleClientMissing || expressBleRole === -1)) {
             var bleUser = "SSBMS BLE"
@@ -7215,6 +7945,7 @@ Item {
         mCustomConf.updateParamBool("led_on", paramVal("led_on", ledOn.checked))
         mCustomConf.updateParamBool("led_highbeam_on", paramVal("led_highbeam_on", ledHighbeamOn.checked))
         mCustomConf.updateParamEnum("led_mode_status", paramVal("led_mode_status", ledModeStatus.currentIndex))
+        mCustomConf.updateParamEnum("horn_button", paramVal("horn_button", hornButton.currentIndex))
         mCustomConf.updateParamBool("led_mall_grab_enabled", paramVal("led_mall_grab_enabled", ledMallGrabEnabled.checked))
         mCustomConf.updateParamBool("led_brake_light_enabled", paramVal("led_brake_light_enabled", ledBrakeLightEnabled.checked))
         mCustomConf.updateParamDouble("led_brake_light_min_amps", paramVal("led_brake_light_min_amps", ledBrakeLightMinAmps.value))
@@ -7305,6 +8036,7 @@ Item {
         if (logEnabled.checked) idx.push(3)
         if (gnssEnabled.checked) idx.push(4)
         if (humidityEnabled.checked) idx.push(5)
+        if (integrationSelector.currentIndex === 1) idx.push(6)
         return idx
     }
 
@@ -7452,6 +8184,11 @@ Item {
         }
 
         function onCustomAppDataReceived(data) {
+            var bytes = new Uint8Array(data)
+            if (bytes.length > 2 && bytes[0] === 102 && bytes[1] === 4) {
+                applyBoardTone(bytes)
+                return
+            }
             var str = data.toString()
             var bootMessage = str.replace(/\0/g, "").trim()
             if (bootMessage.indexOf("fa-boot-state ") === 0) {
@@ -7469,6 +8206,9 @@ Item {
                 applyDebugMask(parseInt(str.split(" ")[1], 10) || 0)
             } else if (str.startsWith("msg")) {
                 var msg = str.substring(4)
+                // The board may have refused to play.
+                tonePlayTimer.stop()
+                tonePlaying = ""
                 VescIf.emitMessageDialog("Float Accessories", msg, false, false)
             } else if (str.startsWith("float-stats")) {
                 var tokens = str.split(" ")

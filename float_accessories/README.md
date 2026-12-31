@@ -25,6 +25,7 @@ My Blog: <a href='https://sylerclayton.com'>https://sylerclayton.com</a>
   <li>New LED backend</li>
   <li>SSBMS support over UART (115200 baud, configurable RX/TX pins) or BLE (VESC Express LispBM BLE client; set the Express Bluetooth LispBM role to Client): read-only cell, temperature and charging telemetry, estimated SoC, and VESC BMS CAN reporting.</li>
   <li>Standalone mode runs local lighting and accessories without Refloat discovery, telemetry polling or remote-control forwarding.</li>
+  <li>Tones: a horn and a startup tone from the motor in Refloat mode, with presets and MIDI import. The library is kept by VESC Tool on your device; the board stores the two chosen tones. The horn sounds while a button of the remote is held, also with UART remotes that send their buttons to the ESC.</li>
   <li>GNSS receiver support (u-blox or NMEA over UART) - feeds the SD log position and the CAN GNSS broadcast</li>
   <li>Diagnostics card on the Config tab: per-area verbose logging plus a one-shot system report. The flag is held in RAM only, so it never persists and resets on reboot.</li>
 </ul>

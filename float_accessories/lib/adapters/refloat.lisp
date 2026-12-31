@@ -300,10 +300,101 @@
     (if (>= can-id 0) {
         (refloat-send can-id (list (assoc refloat-cmds 'COMMAND_GET_ALLDATA) 3))
         (poll-refloat-brightness)
+        (refloat-send-tones)
         (if (and refloat-humidity (= (get-config 'humidity-enabled) 1))
             (refloat-send can-id (list (assoc refloat-cmds 'COMMAND_HUMIDITY) (to-byte hum))))
     })
 })
+
+; Tones from the motor. The ESC gets the player once, and then watches the button itself, so it
+; works with any remote that sends its buttons to the ESC. The horn repeats while the button is
+; pressed, for at most 5 s, and ends when the remote is gone. The other tones end when the wheel turns, and
+; all of them near full duty, where they would cost torque. Channel 0 is Refloat's own.
+; fa-n is the start of the tone that plays now, 0 stops it. Silence is repeated because the ESC
+; refuses it during a fault. A string in the source can have at most 255 characters, and a
+; command 500.
+(def refloat-tones-1a "{(def fa-n 0)(def fa-w 0)(def fa-b 3)(def fa-v 2.0)(def fa-h [0 63 74 100 63 74])
+(defun fa-mute () {(foc-play-tone 1 99 0.0)(foc-play-tone 2 99 0.0)(foc-play-tone 3 99 0.0)})")
+(def refloat-tones-1b "(defun fa-on () (let ((r (get-remote-state))) (and (= (ix r fa-b) 1) (< (ix r 5) 0.3))))
+(defun fa-ok (n h) (and (= fa-n n) (< (abs (get-duty)) 0.75)
+(if h (and (fa-on) (< (secs-since n) 5.0)) (< (abs (get-rpm)) 500))))}")
+(def refloat-tones-2a "(defun fa-play (d v h) (spawn (fn (n) (let ((i 0) (at 0.0)) {
+(fa-mute)
+(loopwhile (and (< i (buflen d)) (fa-ok n h)) {
+(var w (- (+ at (* 0.01 (bufget-u8 d i))) (secs-since n)))
+(if (> w 0.0) (sleep (if (< w 0.02) w 0.02)) {")
+(def refloat-tones-2b "(fa-note d i v)
+(setq at (+ at (* 0.01 (bufget-u8 d i))))
+(setq i (+ i 3))
+(if (and h (= i (buflen d))) (setq i 0))})})
+(if (or (= fa-n n) (= fa-n 0)) (loopwhile (not (fa-mute)) (sleep 0.02)))
+})) (setq fa-n (systime))))")
+(def refloat-tones-3a "{(defun fa-note (d i v) (let ((c (bufget-u8 d (+ i 1)))) (foc-play-tone (+ 1 (shr c 6))
+(* 440 (pow 2 (/ (- (bufget-u8 d (+ i 2)) 69) 12.0))) (* v (/ (bitwise-and c 63) 63.0)))))")
+(def refloat-tones-3b "(defun fa-get (h v) (spawn (fn () (let ((d (canmsg-recv 3 2.0))) (if (not (eq d 'timeout))
+(if h {(setq fa-h d)(setq fa-v v)} (fa-play d v nil)))))))}")
+
+; Firmware 6.06 and 7.00 keep each new name in flash, but can forget where the free flash starts,
+; and then refuse all new names after a restart. This skips the used flash until each name of the
+; player is known. It can only use built-in names itself.
+(def refloat-tones-names "(map (fn (y) (loop () (not (str2sym y)) {(def x '(1))
+(spawn (fn () (move-to-flash x))) (sleep 0.002)})) (str-split \"defun loopwhile cnd ")
+(def refloat-tones-names-2 "fa-n fa-w fa-b fa-v fa-h fa-mute fa-on fa-ok fa-play fa-note fa-get r n h d v i at w c g on was\" \" \"))")
+
+; The button is the place in the remote state: 2 is C, 3 is Z.
+(def refloat-tones-watch "(spawn (fn (g) (let ((on t) (was t)) (loopwhile (= g fa-w) {
+(setq was on)(setq on (fa-on))
+(if (and on (not was)) (fa-play fa-h fa-v t))
+(sleep 0.05)}))) (setq fa-w (systime)))}")
+
+(def refloat-tones-sent nil)
+(def refloat-startup-done nil)
+(def refloat-horn-button 0) ; 0 is off, 1 is C, 2 is Z
+; What the ESC still has to get: (t . command) or (nil . events), one per step
+(def refloat-tone-queue nil)
+(def refloat-tone-time 0)
+
+(defun refloat-tone-add (when-ok what tone) (if tone
+    (setq refloat-tone-queue (append refloat-tone-queue (list
+        (cons t (str-merge when-ok "(fa-get " what " " (str-from-n (tone-volume tone) "%.1f") ")"
+            (if (eq when-ok "") "" ")")))
+        (cons nil (tone-events tone)))))))
+
+; Again after each start of the ESC or of Refloat, which begins in state 0. Not while the
+; queries of can-loop wait, because the ESC takes one command at a time.
+(defun refloat-send-tones ()
+    (if (and (vehicle-fresh) (!= state 0))
+        (if (not (or need-fetch-cells need-fetch-limits)) {
+            (if (or (not refloat-tones-sent) (!= refloat-horn-button (get-config 'horn-button))) {
+                (setq refloat-tones-sent t)
+                (setq refloat-tone-queue (list
+                    (cons t (str-merge refloat-tones-names refloat-tones-names-2))
+                    (cons t (str-merge refloat-tones-1a refloat-tones-1b))
+                    (cons t (str-merge refloat-tones-2a refloat-tones-2b))
+                    (cons t (str-merge refloat-tones-3a refloat-tones-3b))))
+                ; Only when the ESC has just started too, not after a restart of this Express
+                (if (not refloat-startup-done) {
+                    (setq refloat-startup-done t)
+                    (refloat-tone-add "(if (< (secs-since 0) 30) " "nil" (tone-read TONE-STARTUP))
+                })
+                (refloat-tone-add "" "t" (tone-read TONE-HORN))
+                (setq refloat-horn-button (get-config 'horn-button))
+                (if (> refloat-horn-button 0) (setq refloat-tone-queue (append refloat-tone-queue (list
+                    (cons t (str-merge "{(setq fa-b " (str-from-n (+ refloat-horn-button 1) "%d") ")" refloat-tones-watch))))))
+            })
+            (if (and refloat-tone-queue (> (secs-since refloat-tone-time) 0.2)) {
+                (var next (first refloat-tone-queue))
+                (setq refloat-tone-queue (rest refloat-tone-queue))
+                (setq refloat-tone-time (systime))
+                (if (car next) (can-cmd can-id (cdr next)) (canmsg-send can-id 3 (cdr next)))
+            })
+        })
+        { (setq refloat-tones-sent nil) (setq refloat-tone-queue nil) }))
+
+(setq tone-player (fn (tone) (if (refloat-active)
+    (cond ((eq tone 'changed) (setq refloat-tones-sent nil))
+          (tone (refloat-tone-add "" "nil" tone))
+          (t (setq refloat-tone-queue (append refloat-tone-queue (list (cons t "(setq fa-n 0)")))))))))
 
 (defun refloat-control (jsy jsx bt-c bt-z is-rev)
     (can-send-stick can-id jsy jsx bt-c bt-z))

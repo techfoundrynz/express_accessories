@@ -7,6 +7,7 @@
     (COMMAND_RUN_LISP . 1)
     (COMMAND_BMS_STATUS . 2)
     (COMMAND_INPUT_STATE . 3)
+    (COMMAND_TONE . 4)
 ))
 
 (defun float-accessories-command-rx (data) {
@@ -39,6 +40,7 @@
         })
         ; Polled quickly by the input preview: skips the slow read of a RUN_LISP
         (COMMAND_INPUT_STATE (input-state))
+        (COMMAND_TONE (tone-rx data))
         (_ (if (dbg-active DBG-CMD)
                (dbg DBG-CMD (str-merge "cmd ? " (str-from-n (bufget-u8 data 1) "%d"))))) ; Ignore other commands
     )

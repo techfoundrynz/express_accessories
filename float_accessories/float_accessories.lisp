@@ -51,6 +51,7 @@
 (import "lib/vehicle.lisp" 'vehicle)
 (import "lib/lighting-control.lisp" 'lighting-control)
 (import "lib/can.lisp" 'can)
+(import "lib/tones.lisp" 'tones)
 (import "lib/adapters/refloat.lisp" 'refloat-adapter)
 ; telemetry
 (import "../lib_sdlog/sdlog.lisp" 'sdlog)

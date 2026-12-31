@@ -49,6 +49,7 @@ EXTRACTED_FUNCS = (
     "writeConfigToParams",
     "performSaveConfig",
     "configSaveConfirmed",
+    "saveConfirmed",
     "configSaveTimedOut",
     "unpackUint32ToBytes",
 )
@@ -111,7 +112,7 @@ def build_node_harness():
         "humidityEnabled", "gnssEnabled",
     ]
     widgets_combo = [
-        "bmsBackend", "ledModeStatus", "ledBrakeLightStyle",
+        "bmsBackend", "hornButton", "ledModeStatus", "ledBrakeLightStyle",
         "ledStatusType", "ledStatusWhiteOutput", "ledStatusTiming", "ledStatusStripType",
         "ledFrontType", "ledFrontWhiteOutput", "ledFrontTiming", "ledFrontStripType", "ledFrontHighbeamMode",
         "ledRearType", "ledRearWhiteOutput", "ledRearTiming", "ledRearStripType", "ledRearHighbeamMode",
@@ -150,6 +151,10 @@ def build_node_harness():
         "const mCommands = { customConfigSet() { configsSent++; } };",
         "const VescIf = { emitMessageDialog() { dialogs++; } };",
         "const saveTimeoutTimer = { running: false, restart() { this.running = true; }, stop() { this.running = false; } };",
+        "let toneEdits = {}, savingTones = {}, tonesSent = [];",
+        "function sendTone(...args) { tonesSent.push(args); }",
+        "Object.defineProperty(globalThis, 'unsavedCount', { get: () => dirtyCount + Object.keys(toneEdits).length });",
+        "Object.defineProperty(globalThis, 'saving', { get: () => !!savingParams || Object.keys(savingTones).length > 0 });",
         "function requireCustomConf() { return true; }",
         "function showSaveToast() { toasts++; }",
         "let savedLedEnabled = false, hasUnsavedLedHardwareChanges = false;",
@@ -601,6 +606,32 @@ assert.deepEqual([loadedParams.led_effect_speed, loadedParams.led_mode_status], 
 performSaveConfig();
 configSaveConfirmed();
 assert.deepEqual([store.led_effect_speed, dirtyCount], [100, 0]);
+
+// Tones alone do not write the config, also not when its pins are wrong
+configsSent = toasts = dialogs = 0;
+const horn = { name: 'a', events: [0, 63, 60], volume: 3 };
+toneEdits = { 0: horn, 1: null };
+pinConfigError = 'wrong';
+performSaveConfig();
+assert.deepEqual([configsSent, tonesSent, saving], [0, [[1, 0, horn, 3], [1, 1, null, 0]], true]);
+configSaveTimedOut();
+assert.deepEqual([dialogs, unsavedCount, saving], [1, 2, false]);
+
+// Both: it is saved when both are confirmed
+pinConfigError = '';
+markDirty('led_effect_speed', 50);
+performSaveConfig();
+assert.equal(configsSent, 1);
+configSaveConfirmed();
+assert.deepEqual([toasts, saving], [0, true]);
+toneEdits = {}; savingTones = {};
+saveConfirmed();
+assert.deepEqual([toasts, saveTimeoutTimer.running, unsavedCount], [1, false, 0]);
+
+// Discard, or a new config from the board
+toneEdits = { 1: null };
+applyConfigFromParams();
+assert.equal(unsavedCount, 0);
 """)
         self.assertIn("function onCustomConfigAckReceived(confId) { configSaveConfirmed() }", QML)
 
