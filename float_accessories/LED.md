@@ -437,8 +437,8 @@ applies at once and is saved about 0.75 s after the last one (`remote-lights` in
 Refloat's lights work too:
 
 - If FA has no lights but Refloat has LEDs, the remote switches the lights and the
-  headlights of Refloat. With an external light module it also sets the brightness, until
-  Refloat goes back to its own when the lights or the headlights are switched.
+  headlights of Refloat. With an external light module it sets the brightness instead of
+  the headlights, until Refloat goes back to its own when the lights are switched.
 - If FA follows the brightness of Refloat, the lights show as off while they are off in
   Refloat, and turning them on also turns them on there.
 
