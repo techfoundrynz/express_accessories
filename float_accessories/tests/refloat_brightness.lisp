@@ -250,12 +250,23 @@
 (expect (remote-lights 1 0 0 0 0) nil)
 (expect (polled) '(25))
 (refloat-rx [101 25 3 0 0 60 0 0 0 0 0 0])
-(expect (remote-lights 1 0 0 0 0) '(52 0 0 60 100))
-(expect (remote-lights 4 0 50 0 0) '(52 0 0 60 100)) ; Nothing to set
+(expect (remote-lights 1 0 0 0 0) '(36 50 40 60 100))
+; The status bar changes at once, the others when the lights are on.
+(expect (remote-lights 4 0 55 0 0) '(36 55 40 60 100))
 (expect vehicle-lcm-want nil)
-; On: as before.
+(expect (remote-lights 16 0 0 0 65) nil)
+(expect (polled) '(26 0 0 65))
+(expect (polled) '(25))
+(refloat-rx [101 25 3 0 0 65 0 0 0 0 0 0])
+(expect (remote-lights 16 0 0 0 65) '(36 55 40 65 100))
+; Refloat was asked by somebody else: the brightness for later stays.
+(refloat-rx [101 25 3 0 0 0 0 0 0 0 0 0])
+(expect (read-lights) '(36 55 40 0 100))
+(refloat-rx [101 25 3 9 9 0 0 0 0 0 0 0])
+(expect (read-lights) '(36 55 40 0 100))
+(expect vehicle-lcm-want nil)
 (expect (remote-lights 1 1 0 0 0) nil)
-(expect (sent-two) '((202 0 0 0 1 1) (26 50 40 60)))
+(expect (sent-two) '((202 0 0 0 1 1) (26 55 40 65)))
 (refloat-rx [101 202 1])
 (refloat-rx [101 25 3 50 40 60 0 0 0 0 0 0])
 (expect (remote-lights 1 1 0 0 0) '(37 50 40 60 100))
@@ -266,9 +277,15 @@
 ; Repeated before the answer
 (expect (remote-lights 1 0 0 0 0) nil)
 (expect (sent-two) '((202 0 0 0 1 0) (26 0 0 20)))
+; Off since the start
+(setq vehicle-lcm-on nil)
+(refloat-rx [101 202 0])
+(refloat-rx [101 25 3 0 0 0 0 0 0 0 0 0])
+(expect (remote-lights 4 0 50 0 0) '(52 0 0 0 100))
+(expect vehicle-lcm-want nil)
 ; The module was switched off in Refloat.
 (refloat-rx [101 25 0])
-(expect (read-lights) '(29 0 0 0 0))
+(expect (read-lights) '(28 0 0 0 0))
 (expect (polled) '(202 0 0 0 0 0))
 (expect (polled) '(202 0 0 0 0 0))
 

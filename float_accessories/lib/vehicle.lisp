@@ -29,7 +29,7 @@
 ; module, t not known.
 (def vehicle-lcm nil)
 (def vehicle-lcm-want nil)
-(def vehicle-lcm-on nil) ; Brightness while the lights were last on
+(def vehicle-lcm-on nil) ; Brightness for when the lights are on
 (def battery-percent-remaining 0.0)
 (def footpad-adc1-t 0.0)
 (def footpad-adc2-t 0.0)
