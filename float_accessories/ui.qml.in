@@ -514,6 +514,12 @@ Item {
         }
         signal userMoved(real newValue)
         signal userReleased(real newValue)
+        readonly property bool dragging: innerSlider.pressed
+
+        onValueChanged: {
+            if (!innerSlider.pressed && Math.abs(innerSlider.value - value) > 1e-9)
+                innerSlider.value = value
+        }
 
         Layout.fillWidth: true
         spacing: 5
@@ -1243,40 +1249,73 @@ Item {
         readonly property var tone: boardTones[slot]
         // A board without a horn plays the first preset, one without a startup tone is silent
         readonly property int chosen: tone ? findTone(tone.events) : (slot === 0 ? 0 : -1)
+        readonly property string playId: "slot" + slot
+        readonly property bool playing: tonePlaying === playId
+        property var pendingSave: null
 
-        function save(tone, volume) { sendTone(1, slot, tone, volume) }
+        function save(tone, volume) {
+            if (statusTimeout || !boardTonesRead[slot]) return
+            pendingSave = { events: tone ? tone.events.join() : null, vol10: Math.round(volume * 10) }
+            sendTone(1, slot, tone, volume)
+        }
+
+        function syncFromBoard() {
+            toneCombo.currentIndex = toneCombo.wanted
+            if (!toneVolume.dragging) toneVolume.value = toneVolume.wanted
+            if (!pendingSave || !boardTonesRead[slot]) return
+            var want = pendingSave
+            pendingSave = null
+            var cur = boardTones[slot]
+            var curEvents = cur ? cur.events.join() : null
+            var curVol10 = cur ? Math.round(cur.volume * 10) : 0
+            var matched = want.events === null ? curEvents === null
+                : (curEvents === want.events && curVol10 === want.vol10)
+            if (matched) showSaveToast(slot === 0 ? "Horn saved to board" : "Startup tone saved to board")
+        }
+
+        Connections {
+            target: container
+            function onBoardTonesChanged() { Qt.callLater(toneSlot.syncFromBoard) }
+            function onStatusTimeoutChanged() { if (statusTimeout) toneSlot.pendingSave = null }
+        }
 
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
             FaComboBox {
-                enabled: boardTonesRead[toneSlot.slot]
+                id: toneCombo
+                enabled: !statusTimeout && boardTonesRead[toneSlot.slot]
                 model: (toneSlot.slot === 1 ? ["Off"] : []).concat(toneCatalog.map(function(t) { return t.name }))
                 readonly property int wanted: toneSlot.chosen + (toneSlot.slot === 1 ? 1 : 0)
                 onWantedChanged: currentIndex = wanted
                 onModelChanged: currentIndex = wanted
+                Component.onCompleted: currentIndex = wanted
                 onActivated: {
                     var tone = toneCatalog[toneSlot.slot === 1 ? currentIndex - 1 : currentIndex]
                     toneSlot.save(tone || null, toneVolume.value)
                 }
             }
             FaButton {
-                enabled: integrationConnected && toneSlot.chosen >= 0
-                text: tonePlaying === "slot" + toneSlot.slot ? "Stop" : "Play"
-                onClicked: playTone("slot" + toneSlot.slot, toneCatalog[toneSlot.chosen], toneVolume.value)
+                Layout.minimumWidth: 72
+                enabled: !statusTimeout && integrationConnected && boardTonesRead[toneSlot.slot] && toneSlot.chosen >= 0
+                variant: toneSlot.playing ? "outline" : "default"
+                text: toneSlot.playing ? "Stop" : "Play"
+                onClicked: playTone(toneSlot.playId, toneCatalog[toneSlot.chosen], toneVolume.value)
             }
         }
 
         FaSlider {
             id: toneVolume
             label: "Volume"
-            enabled: boardTonesRead[toneSlot.slot] && toneSlot.chosen >= 0
+            enabled: !statusTimeout && boardTonesRead[toneSlot.slot] && toneSlot.chosen >= 0
             from: 0.4; to: 4.0; stepSize: 0.2
             formatValue: function(v) { return Math.round(v / 4 * 100) + "%" }
             readonly property real wanted: toneSlot.tone ? toneSlot.tone.volume : 2
-            onWantedChanged: value = wanted
+            onWantedChanged: if (!toneVolume.dragging) value = wanted
             Component.onCompleted: value = wanted
-            onUserReleased: function(v) { toneSlot.save(toneCatalog[toneSlot.chosen], v) }
+            onUserReleased: function(v) {
+                if (toneSlot.chosen >= 0) toneSlot.save(toneCatalog[toneSlot.chosen], v)
+            }
         }
     }
 
@@ -1724,6 +1763,12 @@ Item {
     property int integrationLastStatusTime: 0
     property int pubmoteLastStatusTime: 0
     readonly property bool integrationConnected: integrationConnectionState === 2
+    onIntegrationConnectedChanged: {
+        if (!integrationConnected && tonePlaying !== "") {
+            tonePlayTimer.stop()
+            tonePlaying = ""
+        }
+    }
     property int integrationConnectionState: 1
     readonly property bool integrationEnabled: integrationSelector.currentIndex > 0
     property bool pubmoteConnected: false
@@ -1879,6 +1924,10 @@ Item {
     onStatusTimeoutChanged: {
         if (statusTimeout) {
             if (ledTryActive) stopLedTry(false)
+            if (tonePlaying !== "") {
+                tonePlayTimer.stop()
+                tonePlaying = ""
+            }
             gpioTarget = ""
             ssbmsBleLinkConnected = false
             ssbmsTelemetry = null
@@ -2325,6 +2374,7 @@ Item {
 
     Component.onDestruction: {
         if (ledTryActive) stopLedTry(true)
+        if (tonePlaying !== "" && !statusTimeout) sendTone(3, 0, null, 0)
     }
 
     Timer {
@@ -2691,10 +2741,10 @@ Item {
             if (bytes.length > 1000000) throw new Error("The file is too large.")
             var notes = parseMidi(bytes), length = 0
             notes.forEach(function(n) { length = Math.max(length, n.end) })
+            toneImportStart.value = 0
             toneImport = { notes: notes, length: length }
             toneImportName.text = path.indexOf("content:") === 0 ? "My Tone"
                 : path.replace(/^.*[\/\\]/, "").replace(/\.\w+$/, "").substring(0, toneMaxName)
-            toneImportStart.value = 0
             toneImportDialog.open()
         } catch (e) {
             VescIf.emitMessageDialog("Import MIDI File", e.message, false, false)
@@ -2703,7 +2753,7 @@ Item {
 
     Dl.FileDialog {
         id: toneFileDialog
-        title: "Choose a MIDI file"
+        title: "Choose a MIDI File"
         nameFilters: ["MIDI files (*.mid *.midi)", "All files (*)"]
         selectExisting: true
         selectMultiple: false
@@ -2732,62 +2782,122 @@ Item {
             width: parent.width
             spacing: 14
 
-            Text { text: "Import MIDI File"; color: theme.textPrimary; font.pixelSize: 16; font.bold: true }
-            TextField {
-                id: toneImportName
+            Text {
                 Layout.fillWidth: true
-                implicitHeight: 44
-                maximumLength: toneMaxName
-                selectByMouse: true
-                leftPadding: 13
-                verticalAlignment: TextInput.AlignVCenter
-                placeholderText: "Name"
+                wrapMode: Text.WordWrap
+                text: "Import MIDI File"
                 color: theme.textPrimary
-                font.pixelSize: 14
-                background: Rectangle {
-                    radius: theme.ctrlRadius
-                    color: theme.inputBg
-                    border.width: 1
-                    border.color: toneImportName.activeFocus ? theme.accentBright : theme.inputBorder
+                font.pixelSize: 16
+                font.bold: true
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 5
+                Text {
+                    text: "Name"
+                    color: theme.textSecondary
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+                TextField {
+                    id: toneImportName
+                    Layout.fillWidth: true
+                    implicitHeight: 44
+                    maximumLength: toneMaxName
+                    selectByMouse: true
+                    leftPadding: 13
+                    rightPadding: 13
+                    topPadding: 0
+                    bottomPadding: 0
+                    verticalAlignment: TextInput.AlignVCenter
+                    placeholderText: "Tone name"
+                    placeholderTextColor: theme.textMuted
+                    color: theme.textPrimary
+                    font.pixelSize: 14
+                    onAccepted: focus = false
+                    background: Rectangle {
+                        radius: theme.ctrlRadius
+                        color: theme.inputBg
+                        border.width: 1
+                        border.color: toneImportName.activeFocus ? theme.accentBright : theme.inputBorder
+                    }
                 }
             }
+
             FaSlider {
                 id: toneImportStart
                 label: "Start at"
                 visible: !!toneImport && toneImport.length > toneMaxTime
                 from: 0; to: toneImport ? Math.max(1000, toneImport.length - 1000) : 1000; stepSize: 250
                 nudgeStep: 250; showNudge: true
-                formatValue: function(v) { return Math.floor(v / 60000) + ":" + ("0" + (v % 60000 / 1000).toFixed(1)).slice(-4) }
+                formatValue: function(v) {
+                    var tenths = Math.round(v / 100)
+                    var mins = Math.floor(tenths / 600)
+                    var secs = (tenths % 600) / 10
+                    return mins + ":" + (secs < 10 ? "0" : "") + secs.toFixed(1)
+                }
+                onUserMoved: if (tonePlaying === "import") playTone("import", null, 0)
             }
-            Text {
+
+            ColumnLayout {
                 Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: theme.textSecondary; font.pixelSize: 13
-                text: toneImportDialog.fitted ? toneSummary(toneImportDialog.fitted.events) + ", "
-                    + (toneImportDialog.fitted.voices === 1 ? "one note" : toneImportDialog.fitted.voices + " notes") + " at a time" : ""
+                spacing: 4
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: theme.textSecondary
+                    font.pixelSize: 13
+                    text: toneImportDialog.fitted ? toneSummary(toneImportDialog.fitted.events) + " · "
+                        + (toneImportDialog.fitted.voices === 1 ? "1 note" : toneImportDialog.fitted.voices + " notes") + " at a time" : ""
+                }
+                Text {
+                    visible: statusTimeout || !integrationConnected
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: theme.textMuted
+                    font.pixelSize: 12
+                    text: "Connect to the board and Refloat to preview."
+                }
             }
+
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                FaButton { Layout.fillWidth: true; text: "Cancel"; onClicked: toneImportDialog.close() }
                 FaButton {
                     Layout.fillWidth: true
-                    enabled: integrationConnected
+                    Layout.preferredWidth: 1
+                    text: "Cancel"
+                    onClicked: toneImportDialog.close()
+                }
+                FaButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    enabled: !statusTimeout && integrationConnected && !!toneImportDialog.fitted
+                    variant: tonePlaying === "import" ? "outline" : "default"
                     text: tonePlaying === "import" ? "Stop" : "Play"
                     onClicked: playTone("import", { name: "", events: toneImportDialog.fitted.events }, 2)
                 }
                 FaButton {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 1
                     variant: "primary"
+                    enabled: !!toneImportDialog.fitted
                     text: "Save"
                     onClicked: {
-                        addTone(toneImportName.text, toneImportDialog.fitted.events)
+                        var events = toneImportDialog.fitted.events
+                        var already = findTone(events) >= 0
+                        if (!already) addTone(toneImportName.text, events)
                         toneImportDialog.close()
+                        showSaveToast(already ? "Tone already in list" : "Tone added to My Tones")
                     }
                 }
             }
         }
-        onClosed: if (tonePlaying === "import") playTone("import", null, 0)
+        onClosed: {
+            if (tonePlaying === "import") playTone("import", null, 0)
+            toneImport = null
+        }
     }
 
     // ---- Shared Confirmation Dialog for Destructive Actions ----
@@ -4252,7 +4362,7 @@ Item {
             if (!readConfig) return
             if (tabBar.currentIndex === 0 && !hasControlContent) {
                 tabBar.currentIndex = enabledFeatureCount > 0 ? 1 : 2
-            } else if (tabBar.currentIndex === 1 && enabledFeatureCount === 0) {
+            } else if (tabBar.currentIndex === 1 && container.enabledIndices.length === 0) {
                 tabBar.currentIndex = hasControlContent ? 0 : 2
             }
         }
@@ -4644,7 +4754,7 @@ Item {
             Layout.fillWidth: true
             implicitHeight: 50
             color: theme.winBg
-            visible: packageReady && tabBar.currentIndex === 1 && mainLayout.enabledFeatureCount > 0
+            visible: packageReady && tabBar.currentIndex === 1 && container.enabledIndices.length > 0
 
             Flickable {
                 id: featureChipFlick
@@ -4995,7 +5105,7 @@ Item {
                         spacing: 14
 
                         FaCard {
-                            visible: mainLayout.enabledFeatureCount === 0
+                            visible: container.enabledIndices.length === 0
                             title: "No Accessories Enabled"
                             subtitle: "Enable your installed accessories in Settings to configure them here."
                             FaButton {
@@ -6933,8 +7043,14 @@ Item {
                             visible: integrationSelector.currentIndex === 1 && activeConfigSection === 6
 
                             FaBanner {
-                                visible: !boardTonesRead[0] || !boardTonesRead[1]
-                                text: "Reading the tones from the board..."
+                                kind: !statusTimeout && boardTonesRead[0] && boardTonesRead[1] && !integrationConnected ? "warn" : "info"
+                                text: statusTimeout
+                                    ? "Connect to the board to view or change its tones."
+                                    : (!boardTonesRead[0] || !boardTonesRead[1])
+                                        ? "Reading tones from the board…"
+                                        : !integrationConnected
+                                            ? "Refloat is not connected. Changes save to the board immediately, but Play needs the ESC connected."
+                                            : "Tone and volume changes save to the board immediately."
                             }
 
                             FaCard {
@@ -6945,55 +7061,13 @@ Item {
 
                             FaCard {
                                 title: "Startup Tone"
-                                subtitle: "Plays once when you switch the board on"
+                                subtitle: "Plays once when you switch the board on."
                                 FaToneSlot { slot: 1 }
                             }
 
                             FaCard {
                                 title: "My Tones"
-                                subtitle: "Kept in VESC Tool on this device. Tones that are on the board are added here."
-
-                                Repeater {
-                                    model: toneLibrary
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 8
-                                        readonly property bool inUse: (!!boardTones[0] && boardTones[0].events.join() === modelData.events.join())
-                                            || (!!boardTones[1] && boardTones[1].events.join() === modelData.events.join())
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 2
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: modelData.name
-                                                color: theme.textPrimary; font.pixelSize: 14; font.bold: true
-                                                elide: Text.ElideRight
-                                            }
-                                            Text {
-                                                text: toneSummary(modelData.events) + (parent.parent.inUse ? ", in use" : "")
-                                                color: theme.textSecondary; font.pixelSize: 12
-                                            }
-                                        }
-                                        FaButton {
-                                            compact: true
-                                            enabled: integrationConnected
-                                            text: tonePlaying === "library" + index ? "Stop" : "Play"
-                                            onClicked: playTone("library" + index, modelData, 2)
-                                        }
-                                        FaButton {
-                                            compact: true
-                                            variant: "danger"
-                                            enabled: !parent.inUse
-                                            text: "Delete"
-                                            onClicked: {
-                                                var at = index
-                                                askConfirm("Delete Tone", "Delete \"" + modelData.name + "\" from this device?", "Delete", true, function() {
-                                                    setToneLibrary(toneLibrary.filter(function(t, i) { return i !== at }))
-                                                })
-                                            }
-                                        }
-                                    }
-                                }
+                                subtitle: "Saved in VESC Tool on this device. Tones on the board are added here automatically."
 
                                 FaButton {
                                     Layout.fillWidth: true
@@ -7002,6 +7076,88 @@ Item {
                                     onClicked: {
                                         toneFileDialog.close()
                                         toneFileDialog.open()
+                                    }
+                                }
+
+                                Text {
+                                    visible: toneLibrary.length === 0
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    color: theme.textSecondary
+                                    font.pixelSize: 13
+                                    text: "No custom tones yet. Built-in presets are already in the lists above."
+                                }
+
+                                Repeater {
+                                    model: toneLibrary
+                                    delegate: Rectangle {
+                                        id: toneItem
+                                        Layout.fillWidth: true
+                                        radius: 10
+                                        color: theme.surface2
+                                        border.width: 1
+                                        border.color: theme.cardBorder
+                                        implicitHeight: toneRow.implicitHeight + 16
+
+                                        readonly property bool isHorn: !!boardTones[0] && boardTones[0].events.join() === modelData.events.join()
+                                        readonly property bool isStartup: !!boardTones[1] && boardTones[1].events.join() === modelData.events.join()
+                                        readonly property bool inUse: isHorn || isStartup
+                                        readonly property string useLabel: isHorn && isStartup ? "Horn & Startup" : isHorn ? "Horn" : isStartup ? "Startup" : ""
+                                        readonly property string playId: "library:" + modelData.name
+                                        readonly property bool playing: tonePlaying === playId
+
+                                        RowLayout {
+                                            id: toneRow
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 10
+                                            spacing: 8
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 2
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: modelData.name
+                                                    color: theme.textPrimary
+                                                    font.pixelSize: 14
+                                                    font.bold: true
+                                                    elide: Text.ElideRight
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: toneSummary(modelData.events) + (toneItem.useLabel ? " · " + toneItem.useLabel : "")
+                                                    color: theme.textSecondary
+                                                    font.pixelSize: 12
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            FaButton {
+                                                compact: true
+                                                Layout.minimumWidth: 56
+                                                enabled: !statusTimeout && integrationConnected
+                                                variant: toneItem.playing ? "outline" : "default"
+                                                text: toneItem.playing ? "Stop" : "Play"
+                                                onClicked: playTone(toneItem.playId, modelData, 2)
+                                            }
+
+                                            FaButton {
+                                                compact: true
+                                                variant: "danger"
+                                                enabled: !toneItem.inUse
+                                                text: "Delete"
+                                                onClicked: {
+                                                    var targetName = modelData.name
+                                                    askConfirm("Delete Tone?", "Delete \"" + targetName + "\" from this device?", "Delete", true, function() {
+                                                        if (tonePlaying === "library:" + targetName) playTone(tonePlaying, null, 0)
+                                                        setToneLibrary(toneLibrary.filter(function(t) { return t.name !== targetName }))
+                                                    })
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
