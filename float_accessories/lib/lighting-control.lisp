@@ -42,11 +42,23 @@
 ; as the controls on the settings page. Returns the state after the change, or nil
 ; until the vehicle has confirmed it: the remote then asks again.
 (defun remote-lights (mask values ride idle status)
-    (if (or (own-lights) (not vehicle-lights) (< vehicle-lights 0))
-        (remote-own-lights mask values ride idle status)
-        (if (= (bitwise-and (bitwise-and mask 3) (bitwise-xor vehicle-lights values)) 0)
-            (list (+ vehicle-lights 28) 0 0 0 0) ; No brightness
-            (remote-ask-vehicle (bitwise-and mask 3) values))))
+    (cond
+        ((or (own-lights) (not vehicle-lights) (< vehicle-lights 0))
+            (remote-own-lights mask values ride idle status))
+        ((!= (bitwise-and (bitwise-and mask 3) (bitwise-xor vehicle-lights values)) 0)
+            (remote-ask-vehicle (bitwise-and mask 3) values))
+        ((not vehicle-lcm) (list (+ vehicle-lights 28) 0 0 0 0)) ; No brightness
+        ((eq vehicle-lcm t) nil)
+        ; The module only gets zeros while the lights are off.
+        ((= (bitwise-and vehicle-lights 1) 0) (append (list (+ vehicle-lights 60)) vehicle-lcm '(100)))
+        (t {
+            (var pick (fn (bit new i) (if (= (bitwise-and mask bit) 0) (ix vehicle-lcm i) (min new 100))))
+            (var want (list (pick 4 ride 0) (pick 8 idle 1) (pick 16 status 2)))
+            (if (eq want vehicle-lcm) (append (list (+ vehicle-lights 44)) want '(100)) {
+                (setq vehicle-lcm-want want)
+                nil
+            })
+        })))
 
 (defun remote-own-lights (mask values ride idle status) {
     (var has (fn (bits bit) (if (= (bitwise-and bits bit) 0) 0 1)))

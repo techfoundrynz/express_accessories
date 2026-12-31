@@ -25,6 +25,10 @@
 ; 1 lights on + 2 highbeam on.
 (def vehicle-lights nil)
 (def vehicle-lights-want nil) ; (mask values) that the provider sends next
+; Brightness of an external light module (riding idle status) in percent: nil no
+; module, t not known.
+(def vehicle-lcm nil)
+(def vehicle-lcm-want nil)
 (def battery-percent-remaining 0.0)
 (def footpad-adc1-t 0.0)
 (def footpad-adc2-t 0.0)
@@ -202,6 +206,8 @@
     (setq vehicle-valid nil)
     (setq vehicle-lights nil)
     (setq vehicle-lights-want nil)
+    (setq vehicle-lcm nil)
+    (setq vehicle-lcm-want nil)
     (setq state 0)
     (setq sat-t 0)
     (setq switch-state 0)
