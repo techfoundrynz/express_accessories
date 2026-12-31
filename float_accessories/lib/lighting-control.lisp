@@ -50,13 +50,14 @@
         ((not vehicle-lcm) (list (+ vehicle-lights 28) 0 0 0 0)) ; No brightness
         ((eq vehicle-lcm t) nil)
         ; No highbeam: for a module, Refloat's headlights only change the brightness.
-        ; It gets zeros while the lights are off.
+        ; While the lights are off, only the status bar has a brightness.
         ((= (bitwise-and vehicle-lights 1) 0) (append (list (+ vehicle-lights 52)) vehicle-lcm '(100)))
         (t {
             (var pick (fn (bit new i) (if (= (bitwise-and mask bit) 0) (ix vehicle-lcm i) (min new 100))))
             (var want (list (pick 4 ride 0) (pick 8 idle 1) (pick 16 status 2)))
             (if (eq want vehicle-lcm) (append (list (+ vehicle-lights 36)) want '(100)) {
                 (setq vehicle-lcm-want want)
+                (setq vehicle-lcm-on want)
                 nil
             })
         })))

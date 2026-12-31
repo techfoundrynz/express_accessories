@@ -144,6 +144,26 @@
     (setq refloat-lcm-turn t)
 }))
 
+(defun refloat-lcm-cmd () {
+    (var bright vehicle-lcm-want)
+    (setq vehicle-lcm-want nil)
+    (refloat-lcm-changes)
+    (cons (assoc refloat-cmds 'COMMAND_LCM_LIGHT_CTRL) bright)
+})
+
+; Refloat sets its own brightness with each switch, and none when off. The status bar
+; stays on, and the lights come back as they were.
+(defun refloat-switch-cmd (want) {
+    (if (and vehicle-lcm (not-eq vehicle-lcm t) (not vehicle-lcm-want)
+             (= (bitwise-and vehicle-lights 1) 1))
+        (setq vehicle-lcm-on vehicle-lcm))
+    (setq vehicle-lights-want nil)
+    (setq vehicle-lcm-want (if (and vehicle-lcm-on (= (bitwise-and (ix want 0) 1) 1))
+        (if (= (bitwise-and (ix want 1) 1) 1) vehicle-lcm-on (list 0 0 (ix vehicle-lcm-on 2)))))
+    (refloat-lcm-changes)
+    (append (list refloat-lights-cmd 0 0 0) want)
+})
+
 (defun poll-refloat-brightness () {
     (if (refloat-active) {
         (if (>= (secs-since refloat-lcm-last-poll) 0.1) {
@@ -153,19 +173,8 @@
                 ((and (own-lights) (not want)) (list (assoc refloat-cmds 'COMMAND_LCM_POLL)))
                 ; Does Refloat have LEDs?
                 ((not vehicle-lights) (list (assoc refloat-cmds 'COMMAND_GET_INFO)))
-                ; Refloat sets the brightness again with each switch.
-                (want {
-                    (setq vehicle-lights-want nil)
-                    (setq vehicle-lcm-want nil)
-                    (refloat-lcm-changes)
-                    (append (list refloat-lights-cmd 0 0 0) want)
-                })
-                (vehicle-lcm-want {
-                    (var bright vehicle-lcm-want)
-                    (setq vehicle-lcm-want nil)
-                    (refloat-lcm-changes)
-                    (cons (assoc refloat-cmds 'COMMAND_LCM_LIGHT_CTRL) bright)
-                })
+                (want (refloat-switch-cmd want))
+                (vehicle-lcm-want (refloat-lcm-cmd))
                 ((and vehicle-lcm refloat-lcm-turn) {
                     (setq refloat-lcm-turn nil)
                     (list (assoc refloat-cmds 'COMMAND_LCM_LIGHT_INFO))
@@ -174,6 +183,8 @@
                     (setq refloat-lcm-turn t)
                     (list refloat-lights-cmd 0 0 0 0 0)
                 })))
+            ; At once, or the status bar flickers
+            (if (and want vehicle-lcm-want) (refloat-send can-id (refloat-lcm-cmd)))
         })
     } {
         (lighting-release)

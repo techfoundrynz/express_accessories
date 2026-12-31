@@ -17,7 +17,11 @@
 (defun get-config (name) (match name (led-enabled 1) (led-front-highbeam-mode highbeams) (led-rear-highbeam-mode 0) (led-max-brightness 0.7)))
 (defun test-clock () test-now)
 (defun test-age (stamp) (- test-now stamp))
-(defun test-send (data mode id) (setq sent (list data mode id)))
+(def sent-all nil)
+(defun test-send (data mode id) {
+    (setq sent (list data mode id))
+    (setq sent-all (cons sent sent-all))
+})
 (defun min (a b) (if (< a b) a b))
 (defun max (a b) (if (> a b) a b))
 (defun expect (actual wanted) {
@@ -229,7 +233,7 @@
 (expect (polled) '(26 5 100 6))
 (expect (polled) '(25))
 (refloat-rx [101 25 3 5 100 6 0 0 0 0 0 0])
-; Refloat goes back to its own brightness with each switch. An older change does not follow it.
+; Another switch: Refloat's own brightness, and an older change does not follow it.
 (expect (remote-lights 4 0 70 0 0) nil)
 (expect (remote-lights 2 0 0 0 0) nil)
 (expect (polled) '(202 0 0 0 2 0))
@@ -238,14 +242,33 @@
 (expect (polled) '(25))
 (refloat-rx [101 25 3 50 40 60 0 0 0 0 0 0])
 (expect (remote-lights 2 0 0 0 0) '(37 50 40 60 100))
-; Off: nothing to set.
+; Off: Refloat turns all of it off, and gets the status bar back at once.
+(defun sent-two () { (setq sent-all nil) (polled) (map (fn (x) (rest (ix x 0))) (reverse sent-all)) })
+(expect (remote-lights 1 0 0 0 0) nil)
+(expect (sent-two) '((202 0 0 0 1 0) (26 0 0 60)))
 (refloat-rx [101 202 0])
-(refloat-rx [101 25 3 0 0 0 0 0 0 0 0 0])
-(expect (remote-lights 4 0 50 0 0) '(52 0 0 0 100))
+(expect (remote-lights 1 0 0 0 0) nil)
+(expect (polled) '(25))
+(refloat-rx [101 25 3 0 0 60 0 0 0 0 0 0])
+(expect (remote-lights 1 0 0 0 0) '(52 0 0 60 100))
+(expect (remote-lights 4 0 50 0 0) '(52 0 0 60 100)) ; Nothing to set
 (expect vehicle-lcm-want nil)
+; On: as before.
+(expect (remote-lights 1 1 0 0 0) nil)
+(expect (sent-two) '((202 0 0 0 1 1) (26 50 40 60)))
+(refloat-rx [101 202 1])
+(refloat-rx [101 25 3 50 40 60 0 0 0 0 0 0])
+(expect (remote-lights 1 1 0 0 0) '(37 50 40 60 100))
+; A change that was not sent yet counts too.
+(expect (remote-lights 16 0 0 0 20) nil)
+(expect (remote-lights 1 0 0 0 0) nil)
+(expect (sent-two) '((202 0 0 0 1 0) (26 0 0 20)))
+; Repeated before the answer
+(expect (remote-lights 1 0 0 0 0) nil)
+(expect (sent-two) '((202 0 0 0 1 0) (26 0 0 20)))
 ; The module was switched off in Refloat.
 (refloat-rx [101 25 0])
-(expect (read-lights) '(28 0 0 0 0))
+(expect (read-lights) '(29 0 0 0 0))
 (expect (polled) '(202 0 0 0 0 0))
 (expect (polled) '(202 0 0 0 0 0))
 

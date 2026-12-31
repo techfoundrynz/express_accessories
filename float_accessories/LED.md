@@ -438,7 +438,7 @@ Refloat's lights work too:
 
 - If FA has no lights but Refloat has LEDs, the remote switches the lights and the
   headlights of Refloat. With an external light module it sets the brightness instead of
-  the headlights, until Refloat goes back to its own when the lights are switched.
+  the headlights, and the status bar stays on when the lights are switched off.
 - If FA follows the brightness of Refloat, the lights show as off while they are off in
   Refloat, and turning them on also turns them on there.
 
