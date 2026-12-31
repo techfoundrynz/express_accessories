@@ -92,6 +92,7 @@ After 60 s without an answer it rejects by itself. `on-pairing-state` gets every
 | --- | --- |
 | `vehicle-type` | `PUBMOTE_VEHICLE_UNSPECIFIED` (default), `_ONEWHEEL`, `_ESKATE`, `_SCOOTER` or `_EUC`. The remote gets it. |
 | `on-control` | `(fn (jsy jsx bt-c bt-z is-rev))`, called for every stick packet. The stick is -1.0 to 1.0. Keep it short. |
+| `on-lights` | `(fn (mask values ride idle))`, for the lights page of the remote, see [Lights](#lights) |
 | `get-telemetry` | `(fn ())`, returns the list below |
 | `get-config` | `(fn (key))`, returns a setting. Also called for every packet, so it must be fast. |
 | `set-config` | `(fn (key value))`, changes a setting |
@@ -131,6 +132,26 @@ Telemetry, in this order:
 | 13, 14 | Controller and motor temperature in °C |
 | 15 | Odometer in m |
 | 16 | Battery level, 0.0 to 1.0 |
+
+## Lights
+
+The remote has a page for the lights of the board. It calls `on-lights` once per second while it is open, and for every change:
+
+| Argument | Value |
+| --- | --- |
+| `mask` | What to change: 1 lights, 2 high beam, 4 riding brightness, 8 idle brightness. 0 only reads. |
+| `values` | 1 lights on, 2 high beam on |
+| `ride`, `idle` | Brightness in percent |
+
+Return a list with the state after the change:
+
+| # | Value |
+| --- | --- |
+| 0 | Sum of: 1 lights on, 2 high beam on, 4 the board has lights, 8 it has a high beam, 16 something else sets the brightness now |
+| 1, 2 | Riding and idle brightness in percent |
+| 3 | Highest brightness in percent |
+
+A lost answer makes the remote ask again with the same values.
 
 ## Functions
 

@@ -19,6 +19,7 @@
 ;
 ;   vehicle-type      PUBMOTE_VEHICLE_* reported to the remote
 ;   on-control        input from the remote
+;   on-lights         reads or changes the lights
 ;   get-telemetry     returns the 17-element telemetry list
 ;   send-msg          user-visible message; falls back to print
 ;   get/set/save-config   config access, see keys below
@@ -39,6 +40,7 @@
 (defun pubmote-setup (opts) {
     (setq pubmote-vehicle-type (pubmote-opt opts 'vehicle-type PUBMOTE_VEHICLE_UNSPECIFIED))
     (setq pubmote-on-control (pubmote-opt opts 'on-control nil))
+    (setq pubmote-on-lights (pubmote-opt opts 'on-lights nil))
     (setq pubmote-get-telemetry (pubmote-opt opts 'get-telemetry nil))
     (setq pubmote-send-msg-cb (pubmote-opt opts 'send-msg nil))
     (setq pubmote-get-config (pubmote-opt opts 'get-config nil))
@@ -279,6 +281,21 @@
              t
          }))
 
+; Lights page of the remote. The answer has the state after the change, and the
+; sequence number of the request.
+(defun pubmote-handle-lights (data is-ble)
+    (if (and pubmote-on-lights (>= (buflen data) 10)) {
+        (pubmote-reset-last-activity-time)
+        (var state (pubmote-on-lights (bufget-u8 data 6) (bufget-u8 data 7) (bufget-u8 data 8) (bufget-u8 data 9)))
+        (var tmpbuf (bufcreate 10))
+        (bufset-u8 tmpbuf 0 PUBMOTE_CMD_LIGHTS_STATE)
+        (bufset-i32 tmpbuf 1 (pubmote-get-cfg 'pubmote-secret-code))
+        (bufset-u8 tmpbuf 5 (bufget-u8 data 5))
+        (looprange i 0 4 (bufset-u8 tmpbuf (+ 6 i) (ix state i)))
+        (pubmote-send-packet (if is-ble '() pubmote-remote-mac) tmpbuf is-ble)
+        (free tmpbuf)
+    }))
+
 (defun pubmote-process-packet (data is-ble) {
     (var cmd (bufget-u8 data 0))
 
@@ -307,6 +324,8 @@
                 (free tmpbuf)
             })
         })
+
+        ((= cmd PUBMOTE_CMD_LIGHTS) (pubmote-handle-lights data is-ble))
 
         (t {
             ; Gated: an unpaired remote nearby sends these at input rate and an ungated log floods the console.
