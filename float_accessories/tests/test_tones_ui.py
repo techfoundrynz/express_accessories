@@ -12,12 +12,14 @@ from test_boot_ui import function
 ROOT = Path(__file__).resolve().parents[1]
 QML = (ROOT / "ui.qml.in").read_text(encoding="utf-8")
 NAMES = ("makeTonePresets", "parseMidi", "toneEvents", "moveTonePart", "fitTone", "toneTime", "toneSummary", "validTone",
-         "loadToneLibrary", "setToneLibrary", "findTone", "addTone", "applyBoardTone", "sendTone", "playTone", "openMidi")
+         "loadToneLibrary", "setToneLibrary", "findTone", "addTone", "savedTone", "sameTone", "usesTone", "editTone", "applyBoardTone", "sendTone", "playTone", "openMidi")
 
 SETUP = '''
 const assert = require('assert');
 const plain = (value) => JSON.parse(JSON.stringify(value));
 let toneLibrary = [], boardTones = [null, null], boardTonesRead = [false, false], tonePlaying = '', toneImport = null;
+let toneEdits = {}, savingTones = {}, saved = 0, statusTimeout = false;
+const saveConfirmed = () => { if (!Object.keys(savingTones).length) saved++; };
 let installer = null, sent = [], dialogs = [], files = {};
 const toneSettings = { tones: '[]' }, toneImportName = {}, toneImportStart = { from: 0, to: 59500 }, toneImportEnd = { from: 500, to: 60000 };
 const toneImportDialog = { opened: 0, open() { this.opened++; } };
@@ -170,6 +172,43 @@ playTone('a', made, 2);
 assert.deepEqual([tonePlaying, tonePlayTimer.running, sent[3][2]], ['a', true, 2]);
 playTone('a', made, 2);
 assert.deepEqual([tonePlaying, tonePlayTimer.running, sent[4]], ['', false, [102, 4, 3, 0]]);
+''')
+
+    def test_changes_wait_for_save(self):
+        self.run_js('''
+const answer = (slot) => { const got = sent.pop(); applyBoardTone(Uint8Array.from([102, 4, slot].concat(got.slice(4)))); };
+const [steady, second] = tonePresets;
+editTone(0, second, 2);
+assert.deepEqual(toneEdits, {}, 'Not before the board was read');
+applyBoardTone(Uint8Array.from([102, 4, 0]));
+applyBoardTone(Uint8Array.from([102, 4, 1]));
+// A new choice is not sent, but it can be played
+editTone(0, second, 3);
+assert.deepEqual([plain(toneEdits), sent], [{ 0: { name: second.name, events: second.events, volume: 3 } }, []]);
+playTone('slot0', second, 3);
+assert.deepEqual([sent.pop().slice(0, 4), boardTones, tonePlaying], [[102, 4, 2, 0], [null, null], 'slot0']);
+editTone(0, second, 2);
+assert.deepEqual([sent.pop(), tonePlaying], [[102, 4, 3, 0], '']);
+// Back to what the board has is no change: the first preset, or off
+editTone(0, steady, 2);
+editTone(1, steady, 2);
+editTone(1, null, 2);
+assert.deepEqual(toneEdits, {});
+// The board confirms with what it has now. Another answer does not.
+editTone(1, second, 1.2);
+assert.deepEqual([usesTone(1, second.events), usesTone(0, second.events)], [true, false]);
+savingTones = toneEdits;
+applyBoardTone(Uint8Array.from([102, 4, 1]));
+assert.deepEqual([saved, Object.keys(toneEdits), Object.keys(savingTones)], [0, ['1'], ['1']]);
+sendTone(1, 1, toneEdits[1], 1.2);
+answer(1);
+assert.deepEqual([saved, toneEdits, savingTones, boardTones[1].volume], [1, {}, {}, 1.2]);
+// Changed again while saving, also back to the old one: still unsaved
+editTone(1, null, 2);
+savingTones = toneEdits;
+editTone(1, second, 1.2);
+applyBoardTone(Uint8Array.from([102, 4, 1]));
+assert.deepEqual([saved, plain(toneEdits)[1].volume, savingTones], [2, 1.2, {}]);
 ''')
 
     def test_opens_a_file_from_a_computer_or_phone(self):
