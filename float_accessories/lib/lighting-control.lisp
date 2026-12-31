@@ -50,22 +50,25 @@
         ((not vehicle-lcm) (list (+ vehicle-lights 28) 0 0 0 0)) ; No brightness
         ((eq vehicle-lcm t) nil)
         ; No highbeam: for a module, Refloat's headlights only change the brightness.
-        ; Off since the start: the brightness for later is not known.
-        ((and (= (bitwise-and vehicle-lights 1) 0) (not vehicle-lcm-on))
-            (append (list (+ vehicle-lights 52)) vehicle-lcm '(100)))
         (t {
-            ; While the lights are off, only the status bar changes at once.
+            ; While the lights are off, the status bar stays on, and the others show what
+            ; they will be when on. A change of those turns the lights on.
             (var on (= (bitwise-and vehicle-lights 1) 1))
-            (var old (if on vehicle-lcm (list (ix vehicle-lcm-on 0) (ix vehicle-lcm-on 1) (ix vehicle-lcm 2))))
+            (var old (if (or on (not vehicle-lcm-on)) vehicle-lcm
+                (list (ix vehicle-lcm-on 0) (ix vehicle-lcm-on 1) (ix vehicle-lcm 2))))
             (var pick (fn (bit new i) (if (= (bitwise-and mask bit) 0) (ix old i) (min new 100))))
             (var want (list (pick 4 ride 0) (pick 8 idle 1) (pick 16 status 2)))
             (var now (if on want (list 0 0 (ix want 2))))
             (var ask (!= (bitwise-and mask 28) 0))
-            (if ask (setq vehicle-lcm-on want))
-            (if (or (not ask) (eq now vehicle-lcm)) (append (list (+ vehicle-lights 36)) want '(100)) {
-                (setq vehicle-lcm-want now)
-                nil
-            })
+            (if (and ask (or on vehicle-lcm-on)) (setq vehicle-lcm-on want))
+            (cond
+                ((and (not on) (!= (bitwise-and mask 12) 0) (= (bitwise-and mask 1) 0))
+                    (remote-ask-vehicle 1 1))
+                ((or (not ask) (eq now vehicle-lcm)) (append (list (+ vehicle-lights 36)) want '(100)))
+                (t {
+                    (setq vehicle-lcm-want now)
+                    nil
+                }))
         })))
 
 (defun remote-own-lights (mask values ride idle status) {
