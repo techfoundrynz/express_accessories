@@ -160,8 +160,8 @@
     ; Locking enabled by the host
     ; Channel is not locked
     ; Station mode
-    ; Wifi is not connected
-    (and pubmote-wifi-channel-lock (eq pubmote-channel-locked 0) (pubmote-is-station-mode) (not (pubmote-is-wifi-connected)))
+    ; Wifi is not connected, but had the time to connect after the start
+    (and pubmote-wifi-channel-lock (> (secs-since 0) pubmote-wifi-start-time) (eq pubmote-channel-locked 0) (pubmote-is-station-mode) (not (pubmote-is-wifi-connected)))
 })
 
 (defun pubmote-should-unlock-channel (last-activity-time) {

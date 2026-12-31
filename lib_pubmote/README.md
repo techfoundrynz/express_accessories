@@ -192,7 +192,7 @@ For an index return the voltages of the cells from there on in mV, 24 at most. A
 
 ## Wi-Fi
 
-ESP-NOW only works while both sides are on the same channel. If the Express is set to station mode but is not connected, it searches all channels. So the library stops this search on the first packet of the remote, and starts it again 10 s after the last one. A connection to an access point stays as it is.
+ESP-NOW only works while both sides are on the same channel. If the Express is set to station mode but is not connected, it searches all channels. So the library stops this search on the first packet of the remote, and starts it again 10 s after the last one. In the first 10 s after the start it does not stop the search, so that the Express can connect to its access point. A connection to an access point stays as it is.
 
 With `'off` it never does this, and the remote can lose the link while the Express searches.
 

@@ -36,6 +36,7 @@
 (def pubmote-vehicle-type PUBMOTE_VEHICLE_UNSPECIFIED)
 (def pubmote-prev-connected -1)
 (def pubmote-loop-ticks 0) ; Loop iterations, for a host that wants a rate
+(def pubmote-wifi-start-time 10) ; Seconds after the start in which the channel is not locked
 
 ; Options, set by pubmote-setup
 (def pubmote-wifi-channel-lock t)
