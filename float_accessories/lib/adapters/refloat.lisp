@@ -319,12 +319,12 @@
                     (cons t (str-merge refloat-tones-1a refloat-tones-1b))
                     (cons t (str-merge refloat-tones-2a refloat-tones-2b))
                     (cons t (str-merge refloat-tones-3a refloat-tones-3b))))
-                (refloat-tone-add "" "t" (tone-read TONE-HORN))
                 ; Only when the ESC has just started too, not after a restart of this Express
                 (if (not refloat-startup-done) {
                     (setq refloat-startup-done t)
                     (refloat-tone-add "(if (< (secs-since 0) 30) " "nil" (tone-read TONE-STARTUP))
                 })
+                (refloat-tone-add "" "t" (tone-read TONE-HORN))
             })
             (if (and refloat-tone-queue (> (secs-since refloat-tone-time) 0.2)) {
                 (var next (first refloat-tone-queue))
