@@ -11,7 +11,7 @@ from test_boot_ui import function
 
 ROOT = Path(__file__).resolve().parents[1]
 QML = (ROOT / "ui.qml.in").read_text(encoding="utf-8")
-NAMES = ("makeTonePresets", "parseMidi", "toneEvents", "fitTone", "toneTime", "toneSummary", "validTone",
+NAMES = ("makeTonePresets", "parseMidi", "toneEvents", "moveTonePart", "fitTone", "toneTime", "toneSummary", "validTone",
          "loadToneLibrary", "setToneLibrary", "findTone", "addTone", "applyBoardTone", "sendTone", "playTone", "openMidi")
 
 SETUP = '''
@@ -19,7 +19,7 @@ const assert = require('assert');
 const plain = (value) => JSON.parse(JSON.stringify(value));
 let toneLibrary = [], boardTones = [null, null], boardTonesRead = [false, false], tonePlaying = '', toneImport = null;
 let installer = null, sent = [], dialogs = [], files = {};
-const toneSettings = { tones: '[]' }, toneImportName = {}, toneImportStart = {};
+const toneSettings = { tones: '[]' }, toneImportName = {}, toneImportStart = { from: 0, to: 59500 }, toneImportEnd = { from: 500, to: 60000 };
 const toneImportDialog = { opened: 0, open() { this.opened++; } };
 const tonePlayTimer = { restart() { this.running = true; }, stop() { this.running = false; } };
 const mCommands = { sendCustomAppData(buffer) { sent.push(Array.from(new Uint8Array(buffer))); } };
@@ -65,7 +65,7 @@ class TonesUiTests(unittest.TestCase):
         if not node:
             self.skipTest("Requires Node.js")
         numbers = "".join(f"const {name} = {value};\n" for name, value in
-                          re.findall(r"readonly property int (toneMax\w+): (\d+)", QML))
+                          re.findall(r"readonly property int (toneM(?:ax|in)\w+): (\d+)", QML))
         values = "".join(f"const {name} = {json.dumps(value)};\n" for name, value in data.items())
         source = (SETUP + numbers + values + "\n".join(function(QML, name) for name in NAMES)
                   + "\nconst tonePresets = makeTonePresets();\n"
@@ -104,17 +104,34 @@ assert.equal(toneTime(toneEvents([note(0, 1000, 60), note(6000, 6100, 62)], 500,
 const steady = Array.from({ length: 90 }, (_, i) => note(i * 104.4, i * 104.4 + 50, 60 + i % 2));
 heard(toneEvents(steady, 0, 10000, 1)).filter((e) => e.length === 3).forEach((e, i) => assert(Math.abs(e[0] - i * 104.4) <= 5));
 // It always fits: fewer voices first, then less time
-const fit = (notes, from) => { const r = fitTone(notes, from || 0); assert(validTone({ name: 'x', events: r.events })); heard(r.events);
-    return [r.voices, toneTime(r.events)]; };
-assert.deepEqual(fit([note(0, 500, 60)]), [3, 500]);
-assert.deepEqual(fit([note(0, 60000, 60)]), [3, 10000]);
-assert.deepEqual(fit([note(0, 60000, 60)], 58000), [3, 2000]);
+const fit = (notes, from, to) => { const r = fitTone(notes, from || 0, to || 60000); assert(validTone({ name: 'x', events: r.events })); heard(r.events);
+    return [r.voices, toneTime(r.events), r.cut]; };
+assert.deepEqual(fit([note(0, 500, 60)]), [3, 500, false]);
+assert.deepEqual(fit([note(0, 60000, 60)]), [3, 10000, false]);
+assert.deepEqual(fit([note(0, 60000, 60)], 58000), [3, 2000, false]);
+assert.deepEqual(fit([note(0, 60000, 60)], 2000, 5250), [3, 3250, false]);
 const busy = []; for (let i = 0; i < 100; i++) for (const k of [40, 60, 80]) busy.push(note(i * 100, i * 100 + 90, k + i % 5));
-assert.deepEqual(fit(busy), [1, 9990]);
+assert.deepEqual(fit(busy), [1, 9990, false]);
 const wild = Array.from({ length: 3000 }, (_, i) => note(i * 20, i * 20 + 10, 60 + i % 7));
-const [voices, time] = fit(wild);
-assert(voices === 1 && time > 1000 && time < 4000);
+const [voices, time, cut] = fit(wild);
+assert(cut && voices === 1 && time > 1000 && time < 4000);
 for (const p of tonePresets) { assert(validTone(p) && p.name.length <= toneMaxName, p.name); if (p.name !== 'Steady Horn') heard(p.events); }
+''')
+
+    def test_start_and_end_stay_together(self):
+        self.run_js('''
+const move = (slider, value) => { slider.value = value; moveTonePart(slider, slider === toneImportStart ? toneImportEnd : toneImportStart);
+    return [toneImportStart.value, toneImportEnd.value]; };
+[toneImportStart.value, toneImportEnd.value] = [0, 10000];
+assert.deepEqual(move(toneImportStart, 4000), [4000, 10000]);
+assert.deepEqual(move(toneImportStart, 12000), [12000, 12500]);   // At least half a second
+assert.deepEqual(move(toneImportEnd, 30000), [20000, 30000]);     // At most ten
+assert.deepEqual(move(toneImportStart, 5000), [5000, 15000]);
+assert.deepEqual(move(toneImportEnd, 500), [0, 500]);
+assert.deepEqual(move(toneImportStart, 59500), [59500, 60000]);
+tonePlaying = 'import';
+move(toneImportEnd, 60000);
+assert.deepEqual([tonePlaying, sent], ['', [[102, 4, 3, 0]]]);    // What plays is no longer the part
 ''')
 
     def test_library_and_board_stay_together(self):
@@ -160,6 +177,7 @@ assert.deepEqual([tonePlaying, tonePlayTimer.running, sent[4]], ['', false, [102
 files['/home/me/My Song.mid'] = files['C:/My Song.mid'] = files['content://x/1'] = song;
 openMidi('file:///home/me/My%20Song.mid');
 assert.deepEqual([toneImportName.text, toneImport.length, toneImportDialog.opened], ['My Song', 500, 1]);
+assert.deepEqual([toneImportStart.value, toneImportEnd.value], [0, 10000]);
 Qt.platform.os = 'windows';
 openMidi('file:///C:/My%20Song.mid');
 assert.equal(toneImportDialog.opened, 2);

@@ -2461,6 +2461,7 @@ Item {
     // startup tone, see lib/tones.lisp for the format. Times are in ms here, keys are MIDI keys.
     readonly property int toneMaxEvents: 150
     readonly property int toneMaxTime: 10000
+    readonly property int toneMinTime: 500      // Of a part of a MIDI file
     readonly property int toneMaxName: 24
     property var toneLibrary: []                // {name, events}
     property var boardTones: [null, null]       // {name, volume, events}: horn, startup
@@ -2642,13 +2643,13 @@ Item {
     }
 
     // As many voices as fit, and a shorter part when even one is too much
-    function fitTone(notes, from) {
+    function fitTone(notes, from, to) {
         var length = 0
         notes.forEach(function(n) { length = Math.max(length, n.end) })
-        var time = Math.min(toneMaxTime, length - from), voices = 3
+        var part = Math.min(toneMaxTime, Math.min(to, length) - from), time = part, voices = 3
         for (;;) {
             var events = toneEvents(notes, from, from + time, voices)
-            if (events.length <= 3 * toneMaxEvents) return { events: events, voices: voices }
+            if (events.length <= 3 * toneMaxEvents) return { events: events, voices: voices, cut: time < part }
             if (voices > 1) voices--
             else time *= 0.9
         }
@@ -2734,6 +2735,14 @@ Item {
         tonePlayTimer.restart()
     }
 
+    // The slider that was moved takes the other one along when the part gets too short or too long
+    function moveTonePart(moved, other) {
+        var least = moved === toneImportStart ? toneMinTime : -toneMaxTime
+        var most = moved === toneImportStart ? toneMaxTime : -toneMinTime
+        other.value = Math.max(other.from, Math.min(other.to, moved.value + most, Math.max(moved.value + least, other.value)))
+        if (tonePlaying === "import") playTone("import", null, 0)
+    }
+
     function openMidi(url) {
         try {
             var path = String(url)
@@ -2745,6 +2754,7 @@ Item {
             notes.forEach(function(n) { length = Math.max(length, n.end) })
             toneImportStart.value = 0
             toneImport = { notes: notes, length: length }
+            toneImportEnd.value = Math.min(toneMaxTime, toneImportEnd.to)
             toneImportName.text = path.indexOf("content:") === 0 ? "My Tone"
                 : path.replace(/^.*[\/\\]/, "").replace(/\.\w+$/, "").substring(0, toneMaxName)
             toneImportDialog.open()
@@ -2771,7 +2781,7 @@ Item {
         y: Math.round((parent.height - height) / 2)
         width: Math.min(container.width - 24, 360)
         padding: 18
-        readonly property var fitted: toneImport ? fitTone(toneImport.notes, toneImportStart.value) : null
+        readonly property var fitted: toneImport ? fitTone(toneImport.notes, toneImportStart.value, toneImportEnd.value) : null
 
         background: Rectangle {
             color: theme.cardBg
@@ -2813,8 +2823,6 @@ Item {
                     topPadding: 0
                     bottomPadding: 0
                     verticalAlignment: TextInput.AlignVCenter
-                    placeholderText: "Tone name"
-                    placeholderTextColor: theme.textMuted
                     color: theme.textPrimary
                     font.pixelSize: 14
                     onAccepted: focus = false
@@ -2829,17 +2837,25 @@ Item {
 
             FaSlider {
                 id: toneImportStart
-                label: "Start at"
-                visible: !!toneImport && toneImport.length > toneMaxTime
-                from: 0; to: toneImport ? Math.max(1000, toneImport.length - 1000) : 1000; stepSize: 250
+                label: "Start"
+                visible: toneImportEnd.visible
+                from: 0; to: toneImportEnd.to - toneMinTime; stepSize: 250
                 nudgeStep: 250; showNudge: true
+                formatValue: toneImportEnd.formatValue
+                onUserMoved: moveTonePart(toneImportStart, toneImportEnd)
+            }
+
+            FaSlider {
+                id: toneImportEnd
+                label: "End"
+                visible: !!toneImport && toneImport.length > 2 * toneMinTime
+                from: toneMinTime; to: toneImport ? Math.max(2 * toneMinTime, Math.ceil(toneImport.length / 250) * 250) : toneMaxTime
+                stepSize: 250; nudgeStep: 250; showNudge: true
                 formatValue: function(v) {
-                    var tenths = Math.round(v / 100)
-                    var mins = Math.floor(tenths / 600)
-                    var secs = (tenths % 600) / 10
-                    return mins + ":" + (secs < 10 ? "0" : "") + secs.toFixed(1)
+                    var secs = v / 1000 % 60
+                    return Math.floor(v / 60000) + ":" + (secs < 10 ? "0" : "") + secs.toFixed(2)
                 }
-                onUserMoved: if (tonePlaying === "import") playTone("import", null, 0)
+                onUserMoved: moveTonePart(toneImportEnd, toneImportStart)
             }
 
             ColumnLayout {
@@ -2851,7 +2867,8 @@ Item {
                     color: theme.textSecondary
                     font.pixelSize: 13
                     text: toneImportDialog.fitted ? toneSummary(toneImportDialog.fitted.events) + " · "
-                        + (toneImportDialog.fitted.voices === 1 ? "1 note" : toneImportDialog.fitted.voices + " notes") + " at a time" : ""
+                        + (toneImportDialog.fitted.voices === 1 ? "1 note" : toneImportDialog.fitted.voices + " notes") + " at a time"
+                        + (toneImportDialog.fitted.cut ? " · shortened, too many notes" : "") : ""
                 }
                 Text {
                     visible: statusTimeout || !integrationConnected
