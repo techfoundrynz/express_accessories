@@ -18,6 +18,8 @@
 (def bms-battery-type -1)
 (def bms-battery-cycles -1)
 (def bms-charge-state 0)
+; Set if the BMS only reports balancing as a whole, not per cell.
+(def bms-balancing nil)
 (def bms-can-id -1)
 (def bms-is-charging nil)
 (def bms-charger-just-plugged nil)

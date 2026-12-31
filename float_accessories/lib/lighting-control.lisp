@@ -26,4 +26,51 @@
             (setq lighting-source source)))
 })
 
+(defun own-highbeam ()
+    (> (+ (get-config 'led-front-highbeam-mode) (get-config 'led-rear-highbeam-mode)) 0))
+
+(defun own-lights ()
+    (and (= (get-config 'led-enabled) 1) (or (own-highbeam) (not-eq led-segs '(-1 -1 -1 -1 -1)))))
+
+(defun remote-ask-vehicle (mask values) {
+    (setq vehicle-lights-want (list mask values))
+    nil
+})
+
+; Lights page of the Pubmote remote. A bit in mask changes a value: 1 lights,
+; 2 highbeam, 4 riding, 8 idle and 16 status brightness in percent. Same effect
+; as the controls on the settings page. Returns the state after the change, or nil
+; until the vehicle has confirmed it: the remote then asks again.
+(defun remote-lights (mask values ride idle status)
+    (if (or (own-lights) (not vehicle-lights) (< vehicle-lights 0))
+        (remote-own-lights mask values ride idle status)
+        (if (= (bitwise-and (bitwise-and mask 3) (bitwise-xor vehicle-lights values)) 0)
+            (list (+ vehicle-lights 28) 0 0 0 0) ; No brightness
+            (remote-ask-vehicle (bitwise-and mask 3) values))))
+
+(defun remote-own-lights (mask values ride idle status) {
+    (var has (fn (bits bit) (if (= (bitwise-and bits bit) 0) 0 1)))
+    (var pick (fn (bit new old) (if (= (has mask bit) 1) new old)))
+    (var to-pct (fn (x) (to-i (+ (* x 100.0) 0.5))))
+    (if (!= mask 0)
+        (recv-control (pick 1 (has values 1) led-on) (pick 2 (has values 2) led-highbeam-on)
+            (pick 4 (/ (min ride 100) 100.0) led-brightness) led-brightness-highbeam
+            (pick 8 (/ (min idle 100) 100.0) led-brightness-idle)
+            (pick 16 (/ (min status 100) 100.0) led-brightness-status)
+            bms-charge-state))
+    (var follow (lighting-override-active))
+    ; The lights are off in the vehicle.
+    (var dark (and follow (= (+ lighting-ride lighting-idle lighting-status) 0)))
+    (if (and dark (= (bitwise-and (bitwise-and mask values) 1) 1)) (remote-ask-vehicle 1 1) (list
+        (+ (if dark 0 (to-i led-on)) (* 2 (to-i led-highbeam-on))
+           (if (own-lights) 4 0)
+           (if (own-highbeam) 8 0)
+           (if follow 16 0)
+           (if (>= (ix led-segs 0) 0) 32 0))
+        (to-pct (if follow lighting-ride led-brightness))
+        (to-pct (if follow lighting-idle led-brightness-idle))
+        (to-pct (if follow lighting-status led-brightness-status))
+        (to-pct (get-config 'led-max-brightness))))
+})
+
 @const-end

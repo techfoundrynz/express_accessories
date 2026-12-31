@@ -42,6 +42,8 @@
 
 ; Host callbacks, injected by pubmote-setup
 (def pubmote-on-control nil)
+(def pubmote-on-lights nil)
+(def pubmote-get-bms nil)
 (def pubmote-get-telemetry nil)
 (def pubmote-send-msg-cb nil)
 (def pubmote-get-config nil)

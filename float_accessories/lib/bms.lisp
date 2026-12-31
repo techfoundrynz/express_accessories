@@ -16,6 +16,7 @@
     (setq bms-battery-type -1)
     (setq bms-battery-cycles -1)
     (setq bms-charge-state 0)
+    (setq bms-balancing nil)
     (setq bms-last-activity-time 0)
     (setq bms-is-charging nil)
     (setq bms-charger-just-plugged nil)
@@ -42,6 +43,7 @@
             (battery-type (setq bms-battery-type value))
             (cycles (setq bms-battery-cycles value))
             (charge-state (setq bms-charge-state value))
+            (balancing (setq bms-balancing value))
             (_ nil)))
 })
 
@@ -80,6 +82,39 @@
 (defun bms-cell-count ()
     (if (> (get-bms-val 'bms-can-id) -1) (get-bms-val 'bms-cell-num) 0))
 (defun bms-soc () (min 1.0 (max 0.0 (get-bms-val 'bms-soc))))
+
+; BMS page of the Pubmote remote, see get-bms in the README of lib_pubmote.
+; Without a backend the values come from a BMS on the CAN bus, and the firmware
+; keeps the last ones when it is gone.
+(defun remote-bms-cells (from)
+    (map (fn (i) (+ (to-i (+ (* 1000.0 (get-bms-val 'bms-v-cell i)) 0.5))
+                    (if (= (to-i (get-bms-val 'bms-bal-state i)) 0) 0 32768)))
+        (range from (max from (min (+ from 24) (get-bms-val 'bms-cell-num) 50)))))
+
+(defun remote-bms-flags (cells) {
+    (var on (fn (mask) (and (> bms-status 0) (!= (bitwise-and bms-status mask) 0))))
+    (var balancing bms-balancing)
+    (looprange i 0 cells (if (!= (to-i (get-bms-val 'bms-bal-state i)) 0) (setq balancing t)))
+    (+ (if (if (= bms-active-backend BMS-BACKEND-NONE) (< (get-bms-val 'bms-msg-age) 3.0) (bms-connected)) 1 0)
+       (if bms-is-charging 2 0) (if balancing 4 0)
+       (if (on 3) 8 0) (if (on 4) 16 0) (if (on 8) 32 0)
+       ; SSBMS only reports the charging current
+       (if (or bms-is-charging (< bms-active-backend BMS-BACKEND-SSBMS-UART)) 64 0))
+})
+
+(defun remote-bms (from)
+    (if (< from 255) (remote-bms-cells from) {
+        (var cells (min 50 (get-bms-val 'bms-cell-num)))
+        (var scaled (fn (field scale) {
+            (var value (* scale (get-bms-val field)))
+            (to-i (+ value (if (< value 0) -0.5 0.5)))
+        }))
+        (var temp (fn (field) (min 127 (max -128 (scaled field 1)))))
+        (list cells (remote-bms-flags cells) (to-i (+ (* 100.0 (bms-soc)) 0.5))
+            (scaled 'bms-v-tot 100.0) (scaled 'bms-i-in-ic 10.0)
+            (scaled 'bms-v-cell-min 1000.0) (scaled 'bms-v-cell-max 1000.0)
+            (if (> (get-bms-val 'bms-temp-adc-num) 0) (temp 'bms-temp-cell-max) -128) (temp 'bms-temp-ic))
+    }))
 
 ; Explicit CAN broadcasting lets adapters supply charging/balancing flags:
 ; firmware 7.00 exposes no Lisp setters for those two bms_values members.
