@@ -313,7 +313,8 @@ rear to plain White/Red one second into a ride and disables the brake light.
 ## 6. Status bar
 
 Driven every tick regardless of the master LEDs On switch — it is diagnostic, so
-turning the lights off does not blind you. First match wins:
+turning the lights off does not blind you. Only if the status bar is the only light
+does the switch turn it off. First match wins:
 
 | Condition | Display |
 |---|---|

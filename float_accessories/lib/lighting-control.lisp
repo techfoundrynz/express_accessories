@@ -29,6 +29,10 @@
 (defun own-highbeam ()
     (> (+ (get-config 'led-front-highbeam-mode) (get-config 'led-rear-highbeam-mode)) 0))
 
+; Then the on/off switch is for the status bar, which it leaves on otherwise.
+(defun only-status-bar ()
+    (and (eq (rest led-segs) '(-1 -1 -1 -1)) (not (own-highbeam))))
+
 (defun own-lights ()
     (and (= (get-config 'led-enabled) 1) (or (own-highbeam) (not-eq led-segs '(-1 -1 -1 -1 -1)))))
 

@@ -336,7 +336,7 @@
         rpm pitch-angle tot-current duty-cycle-now battery-percent-remaining
         (if follow lighting-ride led-brightness)
         (if follow lighting-idle led-brightness-idle)
-        (if follow lighting-status led-brightness-status)
+        (cond ((and (!= led-on 1) (only-status-bar)) 0.0) (follow lighting-status) (t led-brightness-status))
         (if follow lighting-ride led-brightness-highbeam)))
     (if (!= changes 0) (led-apply changes))
 })
