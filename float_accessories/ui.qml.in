@@ -2295,6 +2295,7 @@ Item {
             logRate.value = rDbl("log_rate")
             logAppendGnss.checked = rBool("log_append_gnss")
             humidityEnabled.checked = rBool("humidity_enabled")
+            lockEnabled.checked = rBool("lock_enabled")
             humiditySdaPin.value = snap["humidity_sda_pin"] = mCustomConf.getParamInt("humidity_sda_pin")
             humiditySlcPin.value = snap["humidity_slc_pin"] = mCustomConf.getParamInt("humidity_slc_pin")
             frontHbMode = rEnum("led_front_highbeam_mode")
@@ -4400,7 +4401,8 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        property bool hasControlContent: integrationEnabled || ledEnabled.checked || owBmsEnabled || ssbmsUartSelected || ssbmsBleSelected || logEnabled.checked
+        readonly property bool lockShown: integrationEnabled && (lockEnabled.checked || boardLocked)
+        property bool hasControlContent: lockShown || ledEnabled.checked || owBmsEnabled || ssbmsUartSelected || ssbmsBleSelected || logEnabled.checked
         property int enabledFeatureCount: (ledEnabled.checked ? 1 : 0) + (pubmoteEnabled.checked ? 1 : 0)
             + (bmsEnabled.checked ? 1 : 0) + (logEnabled.checked ? 1 : 0)
             + (gnssEnabled.checked ? 1 : 0) + (humidityEnabled.checked ? 1 : 0)
@@ -4932,9 +4934,17 @@ Item {
                         }
 
                         FaCard {
+                            visible: mainLayout.hasControlContent && !mainLayout.lockShown && !ledEnabled.checked && !logEnabled.checked
+                                && !(owBmsEnabled && bmsType.currentIndex > 1) && bmsConnected !== 1
+                            title: "BMS Not Connected"
+                            subtitle: "The battery shows up here once the BMS is connected."
+                        }
+
+                        FaCard {
                             visible: !mainLayout.hasControlContent
                             title: "No Live Controls Enabled"
-                            subtitle: "Turn on Lights, BMS, or SD Logging in Settings, then save your config."
+                            subtitle: (integrationEnabled ? "Turn on Lights, BMS, SD Logging, or Board Lock" : "Turn on Lights, BMS, or SD Logging")
+                                + " in Settings, then save your config."
 
                             FaButton {
                                 Layout.fillWidth: true
@@ -5130,7 +5140,7 @@ Item {
 
                         // ---- Board Lock ----
                         FaCard {
-                            visible: integrationEnabled
+                            visible: mainLayout.lockShown
                             title: "Board Lock"
                             subtitle: lockState === 255 ? "Needs a connection to Refloat."
                                 : lockState === 6 ? "Get off the board to lock it."
@@ -7343,6 +7353,14 @@ Item {
                                 helpText: "u-blox or NMEA GPS over UART"
                                 onUserToggled: function(v) { markDirty("gnss_enabled", v) }
                             }
+                            FaSwitchRow {
+                                id: lockEnabled
+                                visible: integrationEnabled
+                                enabled: integrationConnected || checked
+                                label: "Board Lock"
+                                helpText: enabled ? "Alarm when the locked board is moved" : "Needs a connection to Refloat"
+                                onUserToggled: function(v) { markDirty("lock_enabled", v) }
+                            }
                         }
 
                         // ---- Board Integration & Loop Settings ----
@@ -8075,6 +8093,7 @@ Item {
         mCustomConf.updateParamDouble("log_rate", paramVal("log_rate", logRate.value))
         mCustomConf.updateParamBool("log_append_gnss", paramVal("log_append_gnss", logAppendGnss.checked))
         mCustomConf.updateParamBool("humidity_enabled", paramVal("humidity_enabled", humidityEnabled.checked))
+        mCustomConf.updateParamBool("lock_enabled", paramVal("lock_enabled", lockEnabled.checked))
         mCustomConf.updateParamInt("humidity_sda_pin", paramVal("humidity_sda_pin", Math.round(humiditySdaPin.value)))
         mCustomConf.updateParamInt("humidity_slc_pin", paramVal("humidity_slc_pin", Math.round(humiditySlcPin.value)))
         mCustomConf.updateParamEnum("led_front_highbeam_mode", paramVal("led_front_highbeam_mode", frontHbMode))

@@ -346,12 +346,15 @@ PARAMS = [
     ("horn_button", "Horn Button", (E, ["Off", "C", "Z"]), 0,
      "Button of the remote that sounds the horn from the motor. Pubmote"
      " sends Z when its Double-press action is Z button."),
+    ("lock_enabled", "Board Lock Enabled", (B,), 0,
+     "Lock the board from the Control tab or the remote. Needs Refloat."),
 ]
 
 GROUPS = [
     ("General", [
         ("Features", ["led_enabled", "bms_enabled", "pubmote_enabled",
                      "log_enabled", "humidity_enabled", "gnss_enabled",
+                     "lock_enabled",
                      "::sep::Integration", "integration", "horn_button",
                      "::sep::CAN Bus", "can_id", "can_loop_delay"]),
         ("LEDs", ["led_on", "led_highbeam_on",
