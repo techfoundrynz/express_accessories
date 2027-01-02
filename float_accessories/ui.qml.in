@@ -8275,8 +8275,8 @@ Item {
                 applyBoardTone(bytes)
                 return
             }
-            var str = data.toString()
-            var bootMessage = str.replace(/\0/g, "").trim()
+            var str = data.toString().replace(/\0/g, "") // Or the last number of a message is not a number
+            var bootMessage = str.trim()
             if (bootMessage.indexOf("fa-boot-state ") === 0) {
                 applyBootState(Number(bootMessage.substring(14)))
                 return
