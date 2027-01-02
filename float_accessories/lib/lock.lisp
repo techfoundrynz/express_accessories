@@ -10,7 +10,7 @@
 (def lock-vehicle nil)
 
 (def lock-conf nil) ; (locked sensitivity strength), locked is 2 while the alarm is on, and 3 after it
-(def lock-want nil) ; 1 or 0 until the vehicle has done it
+(def lock-want nil) ; 1 or 0 until the vehicle has done it, 2 until the alarm is off
 (def lock-want-time 0)
 (def lock-tries 0)
 (def lock-seq nil)
@@ -78,13 +78,15 @@
               (lock-send)
           })))
 
-; From the remote: 1 locks, 2 unlocks, 0 only asks. It repeats a request with the same number
+; From the remote: 1 locks, 2 unlocks, 3 stops the alarm, 0 only asks. It repeats a request with the same number
 ; until it gets the state, which it does not while that is changing.
 (defun remote-lock (seq action) {
     (if (and (> action 0) (or (not-eq seq lock-seq) (> (secs-since lock-want-time) 10.0))) {
         (setq lock-seq seq)
         (setq lock-want-time (systime))
-        (lock-set (if (= action 1) 1 0))
+        (if (= action 3)
+            (if (not lock-want) (setq lock-want 2))
+            (lock-set (if (= action 1) 1 0)))
     })
     (if lock-want nil (lock-state))
 })
@@ -192,6 +194,13 @@
 ; Each pass of can-loop.
 (defun lock-step () {
     (if (not lock-conf) (lock-load))
+    (if (eq lock-want 2) {
+        (setq lock-want nil)
+        (if (> (ix lock-conf 0) 0) {
+            (lock-quiet)
+            (lock-store 1 (ix lock-conf 1) (ix lock-conf 2))
+        })
+    })
     (if lock-want (lock-confirm))
     (if (and (> (ix lock-conf 0) 0) (not lock-want))
         (if (lock-linked) {

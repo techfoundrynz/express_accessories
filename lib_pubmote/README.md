@@ -177,7 +177,7 @@ The remote can lock the board. It calls `on-lock` with two arguments:
 | Argument | Value |
 | --- | --- |
 | `seq` | Number of the request. A lost answer makes the remote ask again with the same one. |
-| `action` | 0 only reads, 1 locks, 2 unlocks |
+| `action` | 0 only reads, 1 locks, 2 unlocks, 3 stops the alarm and keeps the lock |
 
 Return 0 for unlocked, 1 for locked, 2 for a warning because the board was moved, 3 for an alarm, 4 if the board is disabled for another reason, 6 while riding, 7 for locked after an alarm, and 255 if there is no vehicle. Return nil while the state is changing.
 
