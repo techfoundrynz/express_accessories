@@ -7346,8 +7346,10 @@ Item {
                             }
                             FaSwitchRow {
                                 id: lockEnabled
+                                visible: integrationEnabled
+                                enabled: integrationConnected || checked
                                 label: "Board Lock"
-                                helpText: "Alarm when the locked board is moved, needs Refloat"
+                                helpText: enabled ? "Alarm when the locked board is moved" : "Needs a connection to Refloat"
                                 onUserToggled: function(v) { markDirty("lock_enabled", v) }
                             }
                         }
