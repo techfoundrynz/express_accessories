@@ -19,12 +19,12 @@ class LockUiTests(unittest.TestCase):
 const assert = require('assert');
 var lockState = 255, boardLocked = false, sent = [];
 const sendCode = (code) => sent.push(code);
-const lockSensitivity = { popup: { visible: false }, currentIndex: 1 }, lockStrength = { popup: { visible: false }, currentIndex: 1 };
-const apply = (str) => { receive(str + '\\0'); return [lockState, boardLocked, lockSensitivity.currentIndex, lockStrength.currentIndex]; };
+const lockSensitivity = { popup: { visible: false }, currentIndex: 1 }, lockVolume = { popup: { visible: false }, currentIndex: 1 };
+const apply = (str) => { receive(str + '\\0'); return [lockState, boardLocked, lockSensitivity.currentIndex, lockVolume.currentIndex]; };
 assert.deepEqual(apply('lock-state 0 2 0'), [0, false, 2, 0]);
 assert.deepEqual(apply('lock-state 5 2 0'), [5, false, 2, 0]);    // Changing: the button keeps its text
 for (const state of [1, 2, 3, 5, 7, 255]) assert.deepEqual(apply('lock-state ' + state + ' 1 1'), [state, true, 1, 1]);
-lockStrength.popup.visible = true;                                // Not while choosing
+lockVolume.popup.visible = true;                                // Not while choosing
 assert.deepEqual(apply('lock-state 4 0 2'), [4, false, 0, 1]);
 sendLock('(lock-set 1)');
 assert.deepEqual(sent, ['f\\x01(lock-set 1)']);

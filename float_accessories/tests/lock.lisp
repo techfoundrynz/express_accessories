@@ -259,7 +259,7 @@
 (setq pitch 50.0)
 (run 6)
 
-; The sensitivity and the strength stay, and an old ESC locks without vibration.
+; The sensitivity and the volume stay, and an old ESC locks without sound.
 (lock-options 2 0)
 (lock-set 1)
 (setq esc-motor-current-max 0)

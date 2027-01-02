@@ -2,14 +2,14 @@
 
 ; Board lock: the vehicle is disabled, and moving it sounds an alarm from the motor and
 ; flashes the lights. The vehicle keeps its own state; the settings flash (NVS) has one
-; byte each for locked, sensitivity and strength, so a restart ends neither lock nor alarm.
+; byte each for locked, sensitivity and volume, so a restart ends neither lock nor alarm.
 
 ; Set by the adapter: ('lock 1 0) and ('lock 0 0) ask the vehicle, which shows the result as
 ; its state. ('sound number volts) plays a warning (0), a second of alarm (1), or that the board
 ; is locked (2) or unlocked (3). It returns nil if it cannot.
 (def lock-vehicle nil)
 
-(def lock-conf nil) ; (locked sensitivity strength), locked is 2 while the alarm is on, and 3 after it
+(def lock-conf nil) ; (locked sensitivity volume), locked is 2 while the alarm is on, and 3 after it
 (def lock-want nil) ; 1 or 0 until the vehicle has done it, 2 until the alarm is off
 (def lock-want-time 0)
 (def lock-tries 0)
@@ -35,8 +35,8 @@
         '(0 1 1)))
 })
 
-(defun lock-store (locked sensitivity strength) {
-    (setq lock-conf (list locked sensitivity strength))
+(defun lock-store (locked sensitivity volume) {
+    (setq lock-conf (list locked sensitivity volume))
     (var b (bufcreate 3))
     (looprange i 0 3 (bufset-u8 b i (ix lock-conf i)))
     (if (eq (ix (trap (nvs-write "fa-lock" b)) 0) 'exit-error)
@@ -45,8 +45,8 @@
     (lock-send)
 })
 
-(defun lock-options (sensitivity strength)
-    (if lock-conf (lock-store (ix lock-conf 0) (min 2 sensitivity) (min 2 strength))))
+(defun lock-options (sensitivity volume)
+    (if lock-conf (lock-store (ix lock-conf 0) (min 2 sensitivity) (min 2 volume))))
 
 (defun lock-linked () (and lock-vehicle lock-conf (vehicle-fresh) (not sim-active)))
 
@@ -119,7 +119,7 @@
             (lock-quiet)
             (lock-store on (ix lock-conf 1) (ix lock-conf 2))
             (if (and (not (lock-sound (if (= on 1) 2 3))) (= on 1))
-                (send-msg "Locked, but without vibration: that needs ESC firmware 6.05 or newer."))
+                (send-msg "Locked, but without sound: that needs ESC firmware 6.05 or newer."))
         })
         ((> age 3.0) {
             (var on lock-want)

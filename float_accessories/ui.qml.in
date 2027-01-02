@@ -1754,7 +1754,7 @@ Item {
         lockState = values[1]
         if (lockState < 5 || lockState === 7) boardLocked = [1, 2, 3, 7].indexOf(lockState) >= 0
         if (!lockSensitivity.popup.visible) lockSensitivity.currentIndex = values[2]
-        if (!lockStrength.popup.visible) lockStrength.currentIndex = values[3]
+        if (!lockVolume.popup.visible) lockVolume.currentIndex = values[3]
     }
     function sendLock(command) {
         sendCode(String.fromCharCode(102) + String.fromCharCode(1) + command)
@@ -5171,16 +5171,16 @@ Item {
                                         id: lockSensitivity
                                         model: ["Low", "Medium", "High"]
                                         currentIndex: 1
-                                        onActivated: sendLock("(lock-options " + currentIndex + " " + lockStrength.currentIndex + ")")
+                                        onActivated: sendLock("(lock-options " + currentIndex + " " + lockVolume.currentIndex + ")")
                                     }
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
                                     spacing: 5
-                                    Text { text: "Vibration"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
+                                    Text { text: "Volume"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
                                     FaComboBox {
-                                        id: lockStrength
+                                        id: lockVolume
                                         model: ["Low", "Medium", "High"]
                                         currentIndex: 1
                                         onActivated: sendLock("(lock-options " + lockSensitivity.currentIndex + " " + currentIndex + ")")
