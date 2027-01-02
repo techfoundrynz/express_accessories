@@ -60,11 +60,13 @@
           ((eq key 'led-brightness-status) 0.1)
           ((eq key 'can-loop-delay) 30)
           ((eq key 'horn-button) test-horn-button)
+          ((eq key 'lock-enabled) test-lock-enabled)
           (t 0)))
 (defun set-config (key value) (if (eq key 'can-id) (setq test-can-id value)))
 (defun test-store () t)
 (def test-send-hook nil)
 (def test-horn-button 2)
+(def test-lock-enabled 1)
 (defun test-send (data) {
     (if test-send-hook (test-send-hook data))
     (setq test-sends (+ test-sends 1))

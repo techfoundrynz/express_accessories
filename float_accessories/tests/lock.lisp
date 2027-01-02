@@ -238,6 +238,27 @@
 (run 0.2)
 (expect (states) '(0 0 11))
 
+; Turned off in the settings, the remote does not show the lock, but a locked board can be unlocked.
+(setq test-lock-enabled 0)
+(expect (list (lock-state) (remote-lock 40 0)) '(0 255))
+(setq messages nil)
+(expect (remote-lock 41 1) 0)
+(expect (length messages) 1)
+(setq test-lock-enabled 1)
+(lock-set 1)
+(run 6)
+(setq test-lock-enabled 0)
+(setq test-codes nil)
+(setq pitch 40.0)
+(run 1)
+(expect (list (remote-lock 42 0) (> (sounds) 0)) '(3 t))
+(expect (remote-lock 43 2) nil)
+(run 0.2)
+(expect (list (remote-lock 43 2) (remote-lock 44 0) refloat-state) '(0 255 11))
+(setq test-lock-enabled 1)
+(setq pitch 50.0)
+(run 6)
+
 ; The sensitivity and the strength stay, and an old ESC locks without vibration.
 (lock-options 2 0)
 (lock-set 1)

@@ -109,7 +109,7 @@ def build_node_harness():
         "ledFrontReversed", "ledRearReversed", "ledFootpadReversed",
         "bmsOverrideSOC", "bmsRS485Chip", "bmsChargeOnly", "ledShowBatteryCharging",
         "floatPkgSoc", "voltageCurveSoc", "logEnabled", "logAppendGnss",
-        "humidityEnabled", "gnssEnabled",
+        "humidityEnabled", "gnssEnabled", "lockEnabled",
     ]
     widgets_combo = [
         "bmsBackend", "hornButton", "ledModeStatus", "ledBrakeLightStyle",
@@ -307,6 +307,7 @@ assert.equal(darkHsv.s, 75);
             ("log_enabled", "logEnabled.checked = true; markDirty('log_enabled', true);", True),
             ("humidity_enabled", "humidityEnabled.checked = true; markDirty('humidity_enabled', true);", True),
             ("gnss_enabled", "gnssEnabled.checked = true; markDirty('gnss_enabled', true);", True),
+            ("lock_enabled", "lockEnabled.checked = true; markDirty('lock_enabled', true);", True),
             ("integration", "integrationSelector.currentIndex = 0; markDirty('integration', 0);", 0),
             ("can_loop_delay", "canLoopFreq.value = 50; markDirty('can_loop_delay', 50);", 50),
             ("soc_type", "voltageCurveSoc.checked = true; floatPkgSoc.checked = false; markDirty('soc_type', 1);", 1),

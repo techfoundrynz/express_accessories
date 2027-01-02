@@ -68,7 +68,9 @@
     (str-from-n (ix lock-conf 1) "%d ") (str-from-n (ix lock-conf 2) "%d"))))
 
 (defun lock-set (on)
-    (cond ((not (lock-linked)) (send-msg "The lock needs Refloat to be connected."))
+    (cond ((and (= on 1) (= (get-config 'lock-enabled) 0))
+              (send-msg "Turn on Board Lock in the settings and save them first."))
+          ((not (lock-linked)) (send-msg "The lock needs Refloat to be connected."))
           ((running-state) (send-msg "Get off the board first."))
           ((= state 14) (send-msg "Unplug the charger first."))
           (t {
@@ -79,7 +81,8 @@
           })))
 
 ; From the remote: 1 locks, 2 unlocks, 3 stops the alarm, 0 only asks. It repeats a request with the same number
-; until it gets the state, which it does not while that is changing.
+; until it gets the state, which it does not while that is changing. Without a vehicle it hides its lock, so
+; that is what it gets when the lock is turned off in the settings. A locked board can still be unlocked.
 (defun remote-lock (seq action) {
     (if (and (> action 0) (or (not-eq seq lock-seq) (> (secs-since lock-want-time) 10.0))) {
         (setq lock-seq seq)
@@ -88,7 +91,10 @@
             (if (not lock-want) (setq lock-want 2))
             (lock-set (if (= action 1) 1 0)))
     })
-    (if lock-want nil (lock-state))
+    (if lock-want nil {
+        (var now (lock-state))
+        (if (and (= action 0) (or (= now 0) (= now 6)) (= (get-config 'lock-enabled) 0)) 255 now)
+    })
 })
 
 (defun lock-quiet () {
