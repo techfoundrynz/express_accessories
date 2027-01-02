@@ -53,6 +53,7 @@
         (if (not sim-active) {
             (integration-step)
             (bms-service-step)
+            (lock-step)
             (vehicle-refresh-battery)
 
             (if need-fetch-cells {

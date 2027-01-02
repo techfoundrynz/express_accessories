@@ -23,6 +23,11 @@ static bool fa_add_extension(const char *name, extension_fptr fn) {
  * above so its prototype is not rewritten) and size the runner's static to
  * match before main runs. */
 #define FA_IMAGE_BYTES (512 * 1024)
+/* The same goes for its LispBM memory, as the tests do not put the code in flash. */
+#undef LBM_MEMORY_SIZE_16K
+#undef LBM_MEMORY_BITMAP_SIZE_16K
+#define LBM_MEMORY_SIZE_16K LBM_MEMORY_SIZE_32K
+#define LBM_MEMORY_BITMAP_SIZE_16K LBM_MEMORY_BITMAP_SIZE_32K
 #define mmap(addr, length, prot, flags, fd, offset) mmap(addr, FA_IMAGE_BYTES, prot, flags, fd, offset)
 #include "../../../vesc_express/main/lispBM/tests/test_lisp_code_cps.c"
 #undef mmap

@@ -47,6 +47,19 @@ def expand(imports, tag, seen):
 
 
 class EntryPointTests(unittest.TestCase):
+    def test_forgotten_names_are_all_sources_and_nothing_still_needed(self):
+        source = "\n".join(lisp_lines(ROOT / "float_accessories.lisp"))
+        names = re.search(r"\(undefine '\(([^)]*)\)\)", source)[1].split()
+        imports, _ = manifest()
+        tags = {tag for tag, path in imports.items() if path.endswith(".lisp")}
+        self.assertEqual(tags, {name for name in names if name.islower()})
+        used = source.replace(" ".join(names), "")
+        for path in imports.values():
+            if path.endswith(".lisp") and (ROOT / path).exists() and "esp_led_defs" not in path:
+                used += " ".join(lisp_lines(ROOT / path)) + " "
+        used = set(re.findall(r"[^\s()'{}]+", re.sub(r"\(undefine '\([^)]*\)\)", "", used).upper()))
+        self.assertFalse(used & {name for name in names if name.isupper()})
+
     def test_every_import_is_evaluated_once(self):
         imports, roots = manifest()
         self.assertTrue(roots and all(tag.startswith("entry-") for tag in roots), roots)

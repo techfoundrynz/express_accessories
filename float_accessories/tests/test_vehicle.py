@@ -20,12 +20,13 @@ class VehicleTests(unittest.TestCase):
                  ROOT.parent / "lib_ssbms/ssbms-uart.lisp",
                  ROOT.parent / "lib_ssbms/ssbms-ble.lisp", ROOT / "lib/adapters/ssbms.lisp",
                  ROOT / "lib/lighting-control.lisp", ROOT / "lib/can.lisp",
+                 ROOT / "lib/tones.lisp", ROOT / "lib/lock.lisp",
                  ROOT.parent / "lib_esp_led_strip_rs/esp_led_defs.lisp",
                  ROOT / "lib/led-vars.lisp", ROOT / "lib/led.lisp",
                  ROOT / "tests/led_fake.lisp",
                  ROOT.parent / "lib_pubmote/pubmote-consts.lisp", ROOT / "lib/commands.lisp"]
         if adapter:
-            files += [ROOT / "lib/tones.lisp", ROOT / "lib/adapters/refloat.lisp"]
+            files.append(ROOT / "lib/adapters/refloat.lisp")
         program = "\n".join(p.read_text() for p in files)
         # Test the real setup/init, but replace hardware loading and thread
         # launching below. No GPIO, radio, CAN bus or real device is involved.
@@ -65,6 +66,15 @@ class VehicleTests(unittest.TestCase):
             sleep spawn systime t timeout var nil""".split()
         used = set(re.findall(r"[a-z][\w-]*", " ".join(parts.values())))
         self.assertEqual(used - set(builtin), set(names) - {"cnd"})
+
+    def test_alarm_of_the_lock_has_no_new_names(self):
+        source = (ROOT / "lib/adapters/refloat.lisp").read_text()
+        alarm = " ".join(re.findall(r'\(def refloat-alarm-\d "([^"]*)"\)', source))
+        builtin = "spawn fn loop x timeout-reset if abs get-duty foc-play-tone bitwise-and sleep setq".split()
+        self.assertEqual(set(re.findall(r"[a-z][\w-]*", alarm)), set(builtin))
+
+    def test_lock(self):
+        self.run_lisp(True, "lock.lisp")
 
     def test_refloat_discovery_parsing_and_disable(self):
         self.run_lisp(True, "vehicle_refloat.lisp")

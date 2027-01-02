@@ -5,6 +5,7 @@
 (def refloat-cmds '(
     (COMMAND_GET_INFO . 0)
     (COMMAND_GET_ALLDATA . 10)
+    (COMMAND_LOCK . 12)
     (COMMAND_LIGHTS_CONTROL . 20)
     (COMMAND_LCM_POLL . 24)
     (COMMAND_LCM_LIGHT_INFO . 25)
@@ -390,10 +391,12 @@
 (defun refloat-send-tones ()
     (if (and (vehicle-fresh) (!= state 0))
         (if (and (refloat-tones-ok) (not (or need-fetch-cells need-fetch-limits))) {
-            ; Only when the ESC has just started too, not after a restart of this Express
+            ; Only when the ESC has just started too, not after a restart of this Express, and
+            ; not when the alarm of the lock goes on
             (if (not refloat-startup-done) {
                 (setq refloat-startup-done t)
-                (refloat-tone-add "(if (< (secs-since 0) 30) " "nil" (tone-read TONE-STARTUP))
+                (if (not (eq (ix lock-conf 0) 2))
+                    (refloat-tone-add "(if (< (secs-since 0) 30) " "nil" (tone-read TONE-STARTUP)))
             })
             (var button (get-config 'horn-button))
             (if (!= refloat-horn-button button) {
@@ -423,6 +426,25 @@
           })
           (tone (refloat-tone-add "" "nil" tone))
           (refloat-tones-sent (refloat-tones-queue (list (cons t "(setq fa-n 0)"))))))))
+
+; The sounds of the lock. Each one is a number of pulses and the two pitches they take turns
+; with: low ones for a warning, every other one high for the alarm, and down or up. Each command
+; ends by itself, and all its names are built in, see above. It resets the timeout of the ESC,
+; which Refloat does not do while it is disabled, and which would stop the motor.
+(def refloat-alarm-1 "(spawn (fn () (loop ((x ")
+(def refloat-alarm-2 ")) (> x 0) {(timeout-reset)
+(if (< (abs (get-duty)) 0.5) (foc-play-tone 1 (if (= (bitwise-and x 1) 0) ")
+(def refloat-alarm-3 "))(sleep 0.12)(foc-play-tone 1 99 0.0)(sleep 0.08)(setq x (- x 1))})))")
+
+(setq lock-vehicle (fn (what value volts) (if (refloat-active)
+    (cond ((eq what 'lock) (refloat-send can-id (list (assoc refloat-cmds 'COMMAND_LOCK) value)))
+          ((refloat-tones-ok) {
+              (can-cmd can-id (str-merge refloat-alarm-1
+                  (ix '("2" "6" "2" "2") value) refloat-alarm-2
+                  (ix '("120 120) " "120 800) " "900 600) " "600 900) ") value)
+                  (str-from-n volts "%.1f") refloat-alarm-3))
+              t
+          })))))
 
 (defun refloat-control (jsy jsx bt-c bt-z is-rev)
     (can-send-stick can-id jsy jsx bt-c bt-z))

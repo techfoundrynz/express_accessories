@@ -25,9 +25,11 @@
 (def PUBMOTE_CMD_LIGHTS_STATE 101)
 (def PUBMOTE_CMD_BMS_STATE 102)
 (def PUBMOTE_CMD_BMS_CELLS 103)
+(def PUBMOTE_CMD_LOCK_STATE 104)
 (def PUBMOTE_CMD_SET_INPUT_STATE 150)
 (def PUBMOTE_CMD_LIGHTS 151)
 (def PUBMOTE_CMD_BMS 152)
+(def PUBMOTE_CMD_LOCK 153)
 (def PUBMOTE_MAGIC 169)
 
 ; Log levels, most severe first. Error/warn/info are expected to always reach

@@ -93,6 +93,7 @@ After 60 s without an answer it rejects by itself. `on-pairing-state` gets every
 | `vehicle-type` | `PUBMOTE_VEHICLE_UNSPECIFIED` (default), `_ONEWHEEL`, `_ESKATE`, `_SCOOTER` or `_EUC`. The remote gets it. |
 | `on-control` | `(fn (jsy jsx bt-c bt-z is-rev))`, called for every stick packet. The stick is -1.0 to 1.0. Keep it short. |
 | `on-lights` | `(fn (mask values ride idle status))`, for the lights page of the remote, see [Lights](#lights) |
+| `on-lock` | `(fn (seq action))`, to lock the board with the remote, see [Lock](#lock) |
 | `get-telemetry` | `(fn ())`, returns the list below |
 | `get-config` | `(fn (key))`, returns a setting. Also called for every packet, so it must be fast. |
 | `set-config` | `(fn (key value))`, changes a setting |
@@ -168,6 +169,17 @@ The remote has a page for the values of a BMS. It calls `get-bms` once per secon
 | 7, 8 | Hottest cell and the BMS itself in °C, -128 if unknown |
 
 For an index return the voltages of the cells from there on in mV, 24 at most. Add 32768 for a cell that is balancing.
+
+## Lock
+
+The remote can lock the board. It calls `on-lock` with two arguments:
+
+| Argument | Value |
+| --- | --- |
+| `seq` | Number of the request. A lost answer makes the remote ask again with the same one. |
+| `action` | 0 only reads, 1 locks, 2 unlocks |
+
+Return 0 for unlocked, 1 for locked, 2 for a warning because the board was moved, 3 for an alarm, 4 if the board is disabled for another reason, 6 while riding, and 255 if there is no vehicle. Return nil while the state is changing.
 
 ## Functions
 

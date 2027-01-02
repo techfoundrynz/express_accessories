@@ -52,6 +52,7 @@
 (import "lib/lighting-control.lisp" 'lighting-control)
 (import "lib/can.lisp" 'can)
 (import "lib/tones.lisp" 'tones)
+(import "lib/lock.lisp" 'lock)
 (import "lib/adapters/refloat.lisp" 'refloat-adapter)
 ; telemetry
 (import "../lib_sdlog/sdlog.lisp" 'sdlog)
@@ -254,6 +255,7 @@
             (remote-input jsy jsx bt-c bt-z is-rev)))
         (cons 'on-lights remote-lights)
         (cons 'get-bms remote-bms)
+        (cons 'on-lock remote-lock)
         (cons 'get-telemetry (fn ()
             (list fault-code pitch-angle roll-angle state switch-state vin rpm speed tot-current duty-cycle-now (phase-utilization) (battery-utilization) distance-abs fet-temp-filtered motor-temp-filtered odometer battery-percent-remaining)))
         (cons 'send-msg send-msg)
@@ -294,6 +296,24 @@
 })
 
 @const-end
+
+; Each name costs two cells of the Lisp heap, which has 2560 on a C3, and a loop that finds it
+; full dies. So forget what nothing reads after loading: the sources, and numbers of the LED
+; library that only the page uses.
+(undefine '(
+    debug version-gen utils settings-vars settings ble-client bms-vars bms bms-backend
+    ow-bms-vars ow-bms ssbms ssbms-uart ssbms-ble ssbms-adapter vehicle lighting-control can
+    tones lock refloat-adapter sdlog logger gnss humidity esp_led-defs esp_led-version-defs
+    led-vars led pubmote-consts pubmote-vars pubmote-utils pubmote commands sim entry-core
+    entry-bms entry-vehicle entry-telemetry entry-led entry-pubmote entry-app
+    FX-BREATHE FX-CANDLE FX-CHASE FX-COMET FX-CUSTOM FX-FELONY FX-GAUGE FX-HEARTBEAT FX-LARSON
+    FX-OFF FX-RAINBOW FX-SOLID FX-SPARKLE FX-STROBE FX-THEATER FX-TURN FX-WAVES FX-WIPE
+    PAL-AURORA PAL-CHRISTMAS PAL-CUSTOM PAL-EMBER PAL-FIRE PAL-FOREST PAL-HALLOWEEN PAL-ICE
+    PAL-LAVA PAL-NEON PAL-OCEAN PAL-PARTY PAL-PASTEL PAL-POLICE PAL-RGBW PAL-SAKURA PAL-STROBE
+    PAL-SUNSET PAL-TRAFFIC TIMING-GENERIC TIMING-SK6812 TIMING-SK6815 TIMING-WS2812B
+    TIMING-WS2815 TURN-HAZARD-BLINK TURN-HAZARD-SOLID TURN-HAZARD-SWEEP TURN-LEFT-BLINK
+    TURN-LEFT-SOLID TURN-LEFT-SWEEP TURN-OFF TURN-RIGHT-BLINK TURN-RIGHT-SOLID TURN-RIGHT-SWEEP
+    TYPE-GRBW TYPE-RGB TYPE-RGBW TYPE-WRGB))
 
 ; Register native extension names before saving the table. Otherwise each warm
 ; boot appends their names to flash again. main reloads/rebinds their executable
