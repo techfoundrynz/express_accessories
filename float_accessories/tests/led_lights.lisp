@@ -475,6 +475,28 @@
 (expect (rear) off)
 (setq state 1)
 
+; ---- The alarm of the lock: all strips are red, dark, white and dark in turn, at once
+(setq state 15) (setq led-on 0)
+(setup-with nil)
+(led-try 13 0 0 0 100 0 0 0 0 0 0)
+(def steps nil)
+(looprange i 0 28 {
+    (after 0.05)
+    (var all (map (fn (s) (list (effect s) (bitwise-and (color s) 0x00FFFFFFu32))) segs))
+    (expect all (map (fn (s) (first all)) segs))
+    (if (= (first (first all)) 2) (loopforeach s segs (expect (brightness s) 204)))
+    (if (not (eq (first all) (first steps))) (setq steps (cons (first all) steps)))
+})
+(def red '(2 0x00FF0000u32)) (def white '(2 0x00FFFFFFu32)) (def dark '(0 0u32))
+(expect (> (length steps) 7) t)
+(loopwhile (rest steps) {
+    (expect (or (eq (first steps) dark) (eq (ix steps 1) dark)) t)
+    (if (and (ix steps 2) (eq (ix steps 1) dark)) (expect (not (eq (first steps) (ix steps 2))) t))
+    (setq steps (rest steps))
+})
+(led-try -1 0 0 0 0 0 0 0 0 0 0) (after 0.05)
+(setq state 1) (setq led-on 1)
+
 ; ---- Errors
 (expect (ix (trap (ext-fa-led-setup '(1 2 3))) 0) 'exit-error)
 (expect (ix (trap (ext-fa-led-tick led-output)) 0) 'exit-error)

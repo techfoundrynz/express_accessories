@@ -83,6 +83,7 @@ enum Show {
     YellowBar,
     RedBar,
     BlueBar,
+    White,
 }
 use Show::*;
 
@@ -91,7 +92,7 @@ const CHOSEN: u32 = 1;
 
 // The LED library keeps strips that share a cycle time in step, so each pattern has a
 // time of its own. At 60 fps a cycle needs at least 100 ms to look right.
-static LOOKS: [Look; 25] = [
+static LOOKS: [Look; 26] = [
     look(FX_OFF, 0, 0, 32, 0),
     solid(0xFF0000),
     solid(CHOSEN),
@@ -118,12 +119,20 @@ static LOOKS: [Look; 25] = [
     look(FX_GAUGE, 0, 0xFFFF00, 0, 0),
     look(FX_GAUGE, 0, 0xFF0000, 0, 0),
     look(FX_GAUGE, 0, 0x0000FF, 0, 0),
+    solid(WHITE),
 ];
 
 /// By number in the settings, LED_PATTERNS in ../../conf/gen_conf.py
 static PATTERNS: [Show; 13] = [
     Solid, Gauge, Comet, Waves, Fire, Rainbow, Strobe, Rave, Sparkle, Larson, Felony, Wipe, Heartbeat,
 ];
+
+/// To try only, for the alarm of the board lock: all strips are red and white in turn
+const ALL_RED_WHITE: i32 = 13;
+/// In ms, so not above three flashes a second. Dark in between, because the front and rear
+/// fade from one color to another.
+const RED_WHITE_STEP: u32 = 350;
+const RED_WHITE_DARK: u32 = 70;
 
 /// How long the startup pattern can show, in seconds since boot
 const STARTUP: f32 = 3.0;
@@ -508,6 +517,13 @@ impl Lights {
                 (show[FOOTPAD], color[FOOTPAD]) = chosen_look(&s.footpad);
             }
             (show[BUTTON], color[BUTTON]) = chosen_look(&s.button);
+        }
+
+        if trying && s.trial.drive[0].pattern == ALL_RED_WHITE {
+            let time = (uptime * 1000.0) as u32;
+            let color = if time / RED_WHITE_STEP % 2 == 0 { Red } else { White };
+            show = [if time % RED_WHITE_STEP < RED_WHITE_DARK { Off } else { color }; STRIPS];
+            level = [byte(brightness); STRIPS];
         }
 
         for strip in 0..STRIPS {
