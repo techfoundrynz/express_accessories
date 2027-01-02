@@ -13,7 +13,8 @@ class RefloatBrightnessTests(unittest.TestCase):
     def test_poll_parse_and_render_targets(self):
         files = [ROOT / "lib/bms-vars.lisp", ROOT / "lib/bms.lisp",
                  ROOT / "lib/bms-backend.lisp", ROOT / "lib/vehicle.lisp", ROOT / "lib/lighting-control.lisp",
-                 ROOT / "lib/can.lisp", ROOT / "lib/tones.lisp", ROOT / "lib/adapters/refloat.lisp",
+                 ROOT / "lib/can.lisp", ROOT / "lib/tones.lisp", ROOT / "lib/lock.lisp",
+                 ROOT / "lib/adapters/refloat.lisp",
                  ROOT.parent / "lib_esp_led_strip_rs/esp_led_defs.lisp", ROOT / "lib/led-vars.lisp",
                  ROOT / "lib/led.lisp", ROOT / "tests/led_fake.lisp",
                  ROOT / "tests/refloat_brightness.lisp"]

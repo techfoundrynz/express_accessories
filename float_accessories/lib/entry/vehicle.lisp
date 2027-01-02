@@ -6,4 +6,5 @@
 (read-eval-program lighting-control)
 (read-eval-program can)
 (read-eval-program tones)
+(read-eval-program lock)
 (read-eval-program refloat-adapter)

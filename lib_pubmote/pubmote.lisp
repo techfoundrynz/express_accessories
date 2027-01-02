@@ -21,6 +21,7 @@
 ;   on-control        input from the remote
 ;   on-lights         reads or changes the lights
 ;   get-bms           returns the values of the BMS, or cell voltages
+;   on-lock           locks or unlocks the board, and returns whether it is locked
 ;   get-telemetry     returns the 17-element telemetry list
 ;   send-msg          user-visible message; falls back to print
 ;   get/set/save-config   config access, see keys below
@@ -43,6 +44,7 @@
     (setq pubmote-on-control (pubmote-opt opts 'on-control nil))
     (setq pubmote-on-lights (pubmote-opt opts 'on-lights nil))
     (setq pubmote-get-bms (pubmote-opt opts 'get-bms nil))
+    (setq pubmote-on-lock (pubmote-opt opts 'on-lock nil))
     (setq pubmote-get-telemetry (pubmote-opt opts 'get-telemetry nil))
     (setq pubmote-send-msg-cb (pubmote-opt opts 'send-msg nil))
     (setq pubmote-get-config (pubmote-opt opts 'get-config nil))
@@ -329,6 +331,23 @@
         (free tmpbuf)
     }))
 
+; Lock of the board. As with the lights, the answer has the sequence number of the request,
+; and there is none while the state is changing.
+(defun pubmote-handle-lock (data is-ble)
+    (if (and pubmote-on-lock (>= (buflen data) 7)) {
+        (pubmote-reset-last-activity-time)
+        (var state (pubmote-on-lock (bufget-u8 data 5) (bufget-u8 data 6)))
+        (if state {
+            (var tmpbuf (bufcreate 7))
+            (bufset-u8 tmpbuf 0 PUBMOTE_CMD_LOCK_STATE)
+            (bufset-i32 tmpbuf 1 (pubmote-get-cfg 'pubmote-secret-code))
+            (bufset-u8 tmpbuf 5 (bufget-u8 data 5))
+            (bufset-u8 tmpbuf 6 state)
+            (pubmote-send-packet (if is-ble '() pubmote-remote-mac) tmpbuf is-ble)
+            (free tmpbuf)
+        })
+    }))
+
 (defun pubmote-process-packet (data is-ble) {
     (var cmd (bufget-u8 data 0))
 
@@ -360,6 +379,7 @@
 
         ((= cmd PUBMOTE_CMD_LIGHTS) (pubmote-handle-lights data is-ble))
         ((= cmd PUBMOTE_CMD_BMS) (pubmote-handle-bms data is-ble))
+        ((= cmd PUBMOTE_CMD_LOCK) (pubmote-handle-lock data is-ble))
 
         (t {
             ; Gated: an unpaired remote nearby sends these at input rate and an ungated log floods the console.
