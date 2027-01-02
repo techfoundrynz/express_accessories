@@ -9,7 +9,7 @@
 ; is locked (2) or unlocked (3). It returns nil if it cannot.
 (def lock-vehicle nil)
 
-(def lock-conf nil) ; (locked sensitivity strength), locked is 2 while the alarm is on
+(def lock-conf nil) ; (locked sensitivity strength), locked is 2 while the alarm is on, and 3 after it
 (def lock-want nil) ; 1 or 0 until the vehicle has done it
 (def lock-want-time 0)
 (def lock-tries 0)
@@ -54,10 +54,11 @@
 (defun lock-known () (and (= fault-code 0) (!= state 0) (!= state 14)))
 
 ; 0 unlocked, 1 locked, 2 warning, 3 alarm, 4 disabled by something else, 5 changing, 6 riding,
-; 255 no vehicle
+; 7 locked and its alarm went off, 255 no vehicle
 (defun lock-state ()
     (cond ((not (lock-linked)) 255)
           (lock-want 5)
+          ((and (= (ix lock-conf 0) 3) (= lock-level 0)) 7)
           ((> (ix lock-conf 0) 0) (+ 1 lock-level))
           ((running-state) 6)
           ((and (lock-known) (= state 15)) 4)
@@ -159,7 +160,7 @@
 })
 
 ; A warning when the board moves. The alarm when it moves three times as far, or at the third
-; warning in 30 s. It ends when the board was still for 10 s.
+; warning in 30 s. It ends when the board was still for 30 s.
 (defun lock-alarm () {
     (var move (lock-move))
     (var resume (and (= (ix lock-conf 0) 2) (= lock-level 0)))
@@ -167,7 +168,7 @@
     (var still (secs-since lock-moved))
     (cond
         ((= lock-level 2) (cond
-            ((> still 10.0) { (lock-quiet) (lock-store 1 (ix lock-conf 1) (ix lock-conf 2)) })
+            ((> still 30.0) { (lock-quiet) (lock-store 3 (ix lock-conf 1) (ix lock-conf 2)) })
             ((> (secs-since lock-sounded) 2.0) (lock-sound 1))))
         ((or resume (>= move 3.0)) (lock-raise 2))
         ((= lock-level 1) (if (> still 2.0) {

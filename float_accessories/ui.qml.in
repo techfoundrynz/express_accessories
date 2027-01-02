@@ -1745,13 +1745,14 @@ Item {
     }
     property int integrationConnectionState: 1
 
-    // 0 unlocked, 1 locked, 2 moved, 3 alarm, 4 disabled by something else, 5 changing, 6 riding, 255 unknown
+    // 0 unlocked, 1 locked, 2 moved, 3 alarm, 4 disabled by something else, 5 changing, 6 riding,
+    // 7 locked and its alarm went off, 255 unknown
     property int lockState: 255
     property bool boardLocked: false
     function applyLockState(str) {
         var values = str.split(" ").map(Number)
         lockState = values[1]
-        if (lockState < 5) boardLocked = lockState >= 1 && lockState <= 3
+        if (lockState < 5 || lockState === 7) boardLocked = [1, 2, 3, 7].indexOf(lockState) >= 0
         if (!lockSensitivity.popup.visible) lockSensitivity.currentIndex = values[2]
         if (!lockStrength.popup.visible) lockStrength.currentIndex = values[3]
     }
@@ -5133,14 +5134,15 @@ Item {
                             title: "Board Lock"
                             subtitle: lockState === 255 ? "Needs a connection to Refloat."
                                 : lockState === 6 ? "Get off the board to lock it."
+                                : lockState === 7 ? "The alarm went off while the board was locked."
                                 : "Turns off Refloat. Moving the locked board sets off an alarm."
-                            badgeText: ({0: "Unlocked", 1: "Locked", 2: "Moved", 3: "Alarm", 4: "Refloat off", 5: "Changing", 6: "Riding"})[lockState] || "Unknown"
-                            badgeKind: lockState === 1 ? "ok" : lockState === 2 ? "warn" : lockState === 3 ? "err" : "neutral"
+                            badgeText: ({0: "Unlocked", 1: "Locked", 2: "Moved", 3: "Alarm", 4: "Refloat off", 5: "Changing", 6: "Riding", 7: "Locked"})[lockState] || "Unknown"
+                            badgeKind: lockState === 1 ? "ok" : lockState === 2 || lockState === 7 ? "warn" : lockState === 3 ? "err" : "neutral"
 
                             FaButton {
                                 Layout.fillWidth: true
                                 variant: boardLocked ? "primary" : "outline"
-                                enabled: lockState < 5
+                                enabled: lockState < 5 || lockState === 7
                                 text: boardLocked ? "Unlock" : "Lock"
                                 onClicked: sendLock(boardLocked ? "(lock-set 0)" : "(lock-set 1)")
                             }

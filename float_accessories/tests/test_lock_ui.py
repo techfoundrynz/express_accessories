@@ -22,7 +22,7 @@ const lockSensitivity = { popup: { visible: false }, currentIndex: 1 }, lockStre
 const apply = (str) => { applyLockState(str); return [lockState, boardLocked, lockSensitivity.currentIndex, lockStrength.currentIndex]; };
 assert.deepEqual(apply('lock-state 0 2 0'), [0, false, 2, 0]);
 assert.deepEqual(apply('lock-state 5 2 0'), [5, false, 2, 0]);    // Changing: the button keeps its text
-for (const state of [1, 2, 3, 5, 255]) assert.deepEqual(apply('lock-state ' + state + ' 1 1'), [state, true, 1, 1]);
+for (const state of [1, 2, 3, 5, 7, 255]) assert.deepEqual(apply('lock-state ' + state + ' 1 1'), [state, true, 1, 1]);
 lockStrength.popup.visible = true;                                // Not while choosing
 assert.deepEqual(apply('lock-state 4 0 2'), [4, false, 0, 1]);
 sendLock('(lock-set 1)');
