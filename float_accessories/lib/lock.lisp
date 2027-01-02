@@ -162,7 +162,7 @@
 
 (defun lock-raise (level) {
     (setq lock-level level)
-    (if (>= led-context-id 0) (led-try 6 0xFFFFFF 6 0xFF0000 200 0 6 0xFFFFFF 6 0xFF0000 0))
+    (if (>= led-context-id 0) (led-try 13 0 0 0 100 0 0 0 0 0 0))
     (lock-sound (- level 1))
     (if (= level 2) (lock-store 2 (ix lock-conf 1) (ix lock-conf 2)) (lock-send))
 })
