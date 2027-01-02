@@ -1750,11 +1750,8 @@ Item {
     property int lockState: 255
     property bool boardLocked: false
     function applyLockState(str) {
-        var values = str.split(" ").map(Number)
-        lockState = values[1]
+        lockState = Number(str.split(" ")[1])
         if (lockState < 5 || lockState === 7) boardLocked = [1, 2, 3, 7].indexOf(lockState) >= 0
-        if (!lockSensitivity.popup.visible) lockSensitivity.currentIndex = values[2]
-        if (!lockVolume.popup.visible) lockVolume.currentIndex = values[3]
     }
     function sendLock(command) {
         sendCode(String.fromCharCode(102) + String.fromCharCode(1) + command)
@@ -2296,6 +2293,8 @@ Item {
             logAppendGnss.checked = rBool("log_append_gnss")
             humidityEnabled.checked = rBool("humidity_enabled")
             lockEnabled.checked = rBool("lock_enabled")
+            lockSensitivity.currentIndex = rEnum("lock_sensitivity")
+            lockVolume.currentIndex = rEnum("lock_volume")
             humiditySdaPin.value = snap["humidity_sda_pin"] = mCustomConf.getParamInt("humidity_sda_pin")
             humiditySlcPin.value = snap["humidity_slc_pin"] = mCustomConf.getParamInt("humidity_slc_pin")
             frontHbMode = rEnum("led_front_highbeam_mode")
@@ -4393,7 +4392,7 @@ Item {
         color: theme.winBg
     }
 
-    property int activeConfigSection: 0 // 0 Lights, 1 Pubmote, 2 BMS, 3 Logging, 4 GNSS, 5 Humidity, 6 Tones
+    property int activeConfigSection: 0 // 0 Lights, 1 Pubmote, 2 BMS, 3 Logging, 4 GNSS, 5 Humidity, 6 Tones, 7 Board Lock
     property int lightsSubTab: 0        // 0 Effects, 1 Behavior, 2 Strips
 
     ColumnLayout {
@@ -4852,7 +4851,8 @@ Item {
                             { idx: 3, label: qsTr("Logging"),  on: logEnabled.checked },
                             { idx: 4, label: qsTr("GNSS"),     on: gnssEnabled.checked },
                             { idx: 5, label: qsTr("Humidity"), on: humidityEnabled.checked },
-                            { idx: 6, label: qsTr("Tones"),    on: integrationSelector.currentIndex === 1 }
+                            { idx: 6, label: qsTr("Tones"),    on: integrationSelector.currentIndex === 1 },
+                            { idx: 7, label: qsTr("Board Lock"), on: integrationEnabled && lockEnabled.checked }
                         ]
 
                         Rectangle {
@@ -5155,37 +5155,6 @@ Item {
                                 enabled: lockState < 5 || lockState === 7
                                 text: boardLocked ? "Unlock" : "Lock"
                                 onClicked: sendLock(boardLocked ? "(lock-set 0)" : "(lock-set 1)")
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-                                enabled: !statusTimeout
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    spacing: 5
-                                    Text { text: "Sensitivity"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
-                                    FaComboBox {
-                                        id: lockSensitivity
-                                        model: ["Low", "Medium", "High"]
-                                        currentIndex: 1
-                                        onActivated: sendLock("(lock-options " + currentIndex + " " + lockVolume.currentIndex + ")")
-                                    }
-                                }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    spacing: 5
-                                    Text { text: "Volume"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
-                                    FaComboBox {
-                                        id: lockVolume
-                                        model: ["Low", "Medium", "High"]
-                                        currentIndex: 1
-                                        onActivated: sendLock("(lock-options " + lockSensitivity.currentIndex + " " + currentIndex + ")")
-                                    }
-                                }
                             }
                         }
                     }
@@ -7144,6 +7113,26 @@ Item {
                             }
                         }
 
+                        // -------- CONFIG 7: BOARD LOCK --------
+                        FaCard {
+                            visible: integrationEnabled && lockEnabled.checked && activeConfigSection === 7
+                            title: "Board Lock"
+                            subtitle: "How easily the alarm goes off, and how loud it is."
+
+                            Text { text: "Sensitivity"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
+                            FaComboBox {
+                                id: lockSensitivity
+                                model: ["Low", "Medium", "High"]
+                                onActivated: markDirty("lock_sensitivity", currentIndex)
+                            }
+                            Text { text: "Volume"; color: theme.textSecondary; font.pixelSize: 13; font.bold: true }
+                            FaComboBox {
+                                id: lockVolume
+                                model: ["Low", "Medium", "High"]
+                                onActivated: markDirty("lock_volume", currentIndex)
+                            }
+                        }
+
                         // -------- CONFIG 6: TONES --------
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -8094,6 +8083,8 @@ Item {
         mCustomConf.updateParamBool("log_append_gnss", paramVal("log_append_gnss", logAppendGnss.checked))
         mCustomConf.updateParamBool("humidity_enabled", paramVal("humidity_enabled", humidityEnabled.checked))
         mCustomConf.updateParamBool("lock_enabled", paramVal("lock_enabled", lockEnabled.checked))
+        mCustomConf.updateParamEnum("lock_sensitivity", paramVal("lock_sensitivity", lockSensitivity.currentIndex))
+        mCustomConf.updateParamEnum("lock_volume", paramVal("lock_volume", lockVolume.currentIndex))
         mCustomConf.updateParamInt("humidity_sda_pin", paramVal("humidity_sda_pin", Math.round(humiditySdaPin.value)))
         mCustomConf.updateParamInt("humidity_slc_pin", paramVal("humidity_slc_pin", Math.round(humiditySlcPin.value)))
         mCustomConf.updateParamEnum("led_front_highbeam_mode", paramVal("led_front_highbeam_mode", frontHbMode))
@@ -8123,6 +8114,7 @@ Item {
         if (gnssEnabled.checked) idx.push(4)
         if (humidityEnabled.checked) idx.push(5)
         if (integrationSelector.currentIndex === 1) idx.push(6)
+        if (integrationEnabled && lockEnabled.checked) idx.push(7)
         return idx
     }
 

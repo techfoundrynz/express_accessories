@@ -1,15 +1,15 @@
 @const-start
 
 ; Board lock: the vehicle is disabled, and moving it sounds an alarm from the motor and
-; flashes the lights. The vehicle keeps its own state; the settings flash (NVS) has one
-; byte each for locked, sensitivity and volume, so a restart ends neither lock nor alarm.
+; flashes the lights. The vehicle keeps its own state; the settings flash (NVS) has a
+; byte for the lock, so a restart ends neither lock nor alarm.
 
 ; Set by the adapter: ('lock 1 0) and ('lock 0 0) ask the vehicle, which shows the result as
 ; its state. ('sound number volts) plays a warning (0), a second of alarm (1), or that the board
 ; is locked (2) or unlocked (3). It returns nil if it cannot.
 (def lock-vehicle nil)
 
-(def lock-conf nil) ; (locked sensitivity volume), locked is 2 while the alarm is on, and 3 after it
+(def lock-stored nil) ; 1 when locked, 2 while the alarm is on, and 3 after it
 (def lock-want nil) ; 1 or 0 until the vehicle has done it, 2 until the alarm is off
 (def lock-want-time 0)
 (def lock-tries 0)
@@ -30,25 +30,20 @@
 (defun lock-load () {
     (var r (trap (nvs-read "fa-lock")))
     (var b (if (eq (ix r 0) 'exit-ok) (ix r 1)))
-    (setq lock-conf (if (and b (= (buflen b) 3))
-        (list (bufget-u8 b 0) (min 2 (bufget-u8 b 1)) (min 2 (bufget-u8 b 2)))
-        '(0 1 1)))
+    (setq lock-stored (if b (bufget-u8 b 0) 0))
 })
 
-(defun lock-store (locked sensitivity volume) {
-    (setq lock-conf (list locked sensitivity volume))
-    (var b (bufcreate 3))
-    (looprange i 0 3 (bufset-u8 b i (ix lock-conf i)))
+(defun lock-store (locked) {
+    (setq lock-stored locked)
+    (var b (bufcreate 1))
+    (bufset-u8 b 0 locked)
     (if (eq (ix (trap (nvs-write "fa-lock" b)) 0) 'exit-error)
-        (send-msg "The lock settings could not be saved. The alarm is off after a restart."))
+        (send-msg "The lock could not be saved. The alarm is off after a restart."))
     (free b)
     (lock-send)
 })
 
-(defun lock-options (sensitivity volume)
-    (if lock-conf (lock-store (ix lock-conf 0) (min 2 sensitivity) (min 2 volume))))
-
-(defun lock-linked () (and lock-vehicle lock-conf (vehicle-fresh) (not sim-active)))
+(defun lock-linked () (and lock-vehicle lock-stored (vehicle-fresh) (not sim-active)))
 
 ; Charging hides the other states, 0 is starting, and during a fault Refloat sends no state.
 (defun lock-known () (and (= fault-code 0) (!= state 0) (!= state 14)))
@@ -58,14 +53,13 @@
 (defun lock-state ()
     (cond ((not (lock-linked)) 255)
           (lock-want 5)
-          ((and (= (ix lock-conf 0) 3) (= lock-level 0)) 7)
-          ((> (ix lock-conf 0) 0) (+ 1 lock-level))
+          ((and (= lock-stored 3) (= lock-level 0)) 7)
+          ((> lock-stored 0) (+ 1 lock-level))
           ((running-state) 6)
           ((and (lock-known) (= state 15)) 4)
           (t 0)))
 
-(defun lock-send () (send-data (str-merge "lock-state " (str-from-n (lock-state) "%d ")
-    (str-from-n (ix lock-conf 1) "%d ") (str-from-n (ix lock-conf 2) "%d"))))
+(defun lock-send () (send-data (str-from-n (lock-state) "lock-state %d")))
 
 (defun lock-set (on)
     (cond ((and (= on 1) (= (get-config 'lock-enabled) 0))
@@ -106,7 +100,7 @@
 
 (defun lock-sound (number) {
     (setq lock-sounded (systime))
-    (lock-vehicle 'sound number (ix '(1.0 2.0 3.5) (ix lock-conf 2)))
+    (lock-vehicle 'sound number (ix '(1.0 2.0 3.5) (get-config 'lock-volume)))
 })
 
 (defun lock-confirm () {
@@ -117,7 +111,7 @@
             (setq lock-want nil)
             (setq lock-held-time (systime))
             (lock-quiet)
-            (lock-store on (ix lock-conf 1) (ix lock-conf 2))
+            (lock-store on)
             (if (and (not (lock-sound (if (= on 1) 2 3))) (= on 1))
                 (send-msg "Locked, but without sound: that needs ESC firmware 6.05 or newer."))
         })
@@ -156,27 +150,28 @@
     (setq lock-roll (+ lock-roll (* roll follow)))
     (setq lock-dist (+ lock-dist (* dist follow)))
     (var tilt (max (abs pitch) (* (abs roll) (abs (cos (* pitch-angle 0.01745))))))
-    (max (/ tilt (ix '(5.0 3.0 2.0) (ix lock-conf 1)))
-         (/ dist (ix '(0.2 0.1 0.05) (ix lock-conf 1))))
+    (var sensitivity (get-config 'lock-sensitivity))
+    (max (/ tilt (ix '(5.0 3.0 2.0) sensitivity))
+         (/ dist (ix '(0.2 0.1 0.05) sensitivity)))
 })
 
 (defun lock-raise (level) {
     (setq lock-level level)
     (if (>= led-context-id 0) (led-try 13 0 0 0 100 0 0 0 0 0 0))
     (lock-sound (- level 1))
-    (if (= level 2) (lock-store 2 (ix lock-conf 1) (ix lock-conf 2)) (lock-send))
+    (if (= level 2) (lock-store 2) (lock-send))
 })
 
 ; A warning when the board moves. The alarm when it moves three times as far, or at the third
 ; warning in 30 s. It ends when the board was still for 30 s.
 (defun lock-alarm () {
     (var move (lock-move))
-    (var resume (and (= (ix lock-conf 0) 2) (= lock-level 0)))
+    (var resume (and (= lock-stored 2) (= lock-level 0)))
     (if (or resume (>= move 1.0)) (setq lock-moved (systime)))
     (var still (secs-since lock-moved))
     (cond
         ((= lock-level 2) (cond
-            ((> still 30.0) { (lock-quiet) (lock-store 3 (ix lock-conf 1) (ix lock-conf 2)) })
+            ((> still 30.0) { (lock-quiet) (lock-store 3) })
             ((> (secs-since lock-sounded) 2.0) (lock-sound 1))))
         ((or resume (>= move 3.0)) (lock-raise 2))
         ((= lock-level 1) (if (> still 2.0) {
@@ -199,22 +194,22 @@
 
 ; Each pass of can-loop.
 (defun lock-step () {
-    (if (not lock-conf) (lock-load))
+    (if (not lock-stored) (lock-load))
     (if (eq lock-want 2) {
         (setq lock-want nil)
-        (if (> (ix lock-conf 0) 0) {
+        (if (> lock-stored 0) {
             (lock-quiet)
-            (lock-store 1 (ix lock-conf 1) (ix lock-conf 2))
+            (lock-store 1)
         })
     })
     (if lock-want (lock-confirm))
-    (if (and (> (ix lock-conf 0) 0) (not lock-want))
+    (if (and (> lock-stored 0) (not lock-want))
         (if (lock-linked) {
             (if (or (not (lock-known)) (= state 15)) (setq lock-held-time (systime)))
             ; Enabled again in Refloat's own settings: that ends the lock too.
             (if (or (running-state) (> (secs-since lock-held-time) 1.0)) {
                 (lock-quiet)
-                (lock-store 0 (ix lock-conf 1) (ix lock-conf 2))
+                (lock-store 0)
             } (if (= fault-code 0) (lock-alarm)))
         } {
             (setq lock-start nil)

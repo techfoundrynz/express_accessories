@@ -148,14 +148,14 @@
 (run 10)
 (expect (list (states) (sounds)) '((7 3 15) 0))
 ; So does a restart of the Express.
-(setq lock-conf nil)
+(setq lock-stored nil)
 (setq lock-start nil)
 (run 10)
 (expect (states) '(7 3 15))
 ; An alarm goes on after it, for 30 s, and then it is over for good.
 (defun restart () {
     (setq test-now (+ test-now 5.0))
-    (setq lock-conf nil)
+    (setq lock-stored nil)
     (setq lock-start nil)
     (setq lock-level 0)
     (setq lock-warnings 0)
@@ -259,13 +259,14 @@
 (setq pitch 50.0)
 (run 6)
 
-; The sensitivity and the volume stay, and an old ESC locks without sound.
-(lock-options 2 0)
+; The sensitivity and the volume, and an old ESC locks without sound.
+(setq test-lock-sensitivity 2)
+(setq test-lock-volume 0)
 (lock-set 1)
 (setq esc-motor-current-max 0)
 (setq messages nil)
 (run 6)
-(expect (list (length messages) (assoc test-nvs "fa-lock")) '(1 [1 2 0]))
+(expect (list (length messages) (assoc test-nvs "fa-lock")) '(1 [1]))
 (setq esc-motor-current-max 100.0)
 (setq pitch 52.5)
 (run 1)
