@@ -4401,7 +4401,8 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        property bool hasControlContent: integrationEnabled || ledEnabled.checked || owBmsEnabled || ssbmsUartSelected || ssbmsBleSelected || logEnabled.checked
+        readonly property bool lockShown: integrationEnabled && (lockEnabled.checked || boardLocked)
+        property bool hasControlContent: lockShown || ledEnabled.checked || owBmsEnabled || ssbmsUartSelected || ssbmsBleSelected || logEnabled.checked
         property int enabledFeatureCount: (ledEnabled.checked ? 1 : 0) + (pubmoteEnabled.checked ? 1 : 0)
             + (bmsEnabled.checked ? 1 : 0) + (logEnabled.checked ? 1 : 0)
             + (gnssEnabled.checked ? 1 : 0) + (humidityEnabled.checked ? 1 : 0)
@@ -4933,9 +4934,17 @@ Item {
                         }
 
                         FaCard {
+                            visible: mainLayout.hasControlContent && !mainLayout.lockShown && !ledEnabled.checked && !logEnabled.checked
+                                && !(owBmsEnabled && bmsType.currentIndex > 1) && bmsConnected !== 1
+                            title: "BMS Not Connected"
+                            subtitle: "The battery shows up here once the BMS is connected."
+                        }
+
+                        FaCard {
                             visible: !mainLayout.hasControlContent
                             title: "No Live Controls Enabled"
-                            subtitle: "Turn on Lights, BMS, or SD Logging in Settings, then save your config."
+                            subtitle: (integrationEnabled ? "Turn on Lights, BMS, SD Logging, or Board Lock" : "Turn on Lights, BMS, or SD Logging")
+                                + " in Settings, then save your config."
 
                             FaButton {
                                 Layout.fillWidth: true
@@ -5131,7 +5140,7 @@ Item {
 
                         // ---- Board Lock ----
                         FaCard {
-                            visible: integrationEnabled && (lockEnabled.checked || boardLocked)
+                            visible: mainLayout.lockShown
                             title: "Board Lock"
                             subtitle: lockState === 255 ? "Needs a connection to Refloat."
                                 : lockState === 6 ? "Get off the board to lock it."
