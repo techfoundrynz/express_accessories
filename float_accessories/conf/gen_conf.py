@@ -348,13 +348,17 @@ PARAMS = [
      " sends Z when its Double-press action is Z button."),
     ("lock_enabled", "Board Lock Enabled", (B,), 0,
      "Lock the board from the Control tab or the remote. Needs Refloat."),
+    ("lock_sensitivity", "Board Lock Sensitivity", (E, ["Low", "Medium", "High"]), 1,
+     "How little the locked board has to move for a warning or the alarm."),
+    ("lock_volume", "Board Lock Volume", (E, ["Low", "Medium", "High"]), 1,
+     "Volume of the sounds from the motor for the board lock."),
 ]
 
 GROUPS = [
     ("General", [
         ("Features", ["led_enabled", "bms_enabled", "pubmote_enabled",
                      "log_enabled", "humidity_enabled", "gnss_enabled",
-                     "lock_enabled",
+                     "lock_enabled", "lock_sensitivity", "lock_volume",
                      "::sep::Integration", "integration", "horn_button",
                      "::sep::CAN Bus", "can_id", "can_loop_delay"]),
         ("LEDs", ["led_on", "led_highbeam_on",

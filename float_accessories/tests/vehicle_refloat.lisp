@@ -141,11 +141,11 @@
 ; None when the alarm of the lock goes on
 (setq refloat-startup-done nil)
 (refloat-tones-forget)
-(setq lock-conf '(2 1 1))
+(setq lock-stored 2)
 (setq test-codes nil)
 (tones-run)
 (expect test-codes nil)
-(setq lock-conf nil)
+(setq lock-stored nil)
 (setq refloat-startup-done nil)
 (refloat-tones-forget)
 (setq test-events nil)

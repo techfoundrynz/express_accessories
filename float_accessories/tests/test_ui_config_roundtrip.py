@@ -118,7 +118,7 @@ def build_node_harness():
         "ledRearType", "ledRearWhiteOutput", "ledRearTiming", "ledRearStripType", "ledRearHighbeamMode",
         "ledButtonStripType", "ledButtonTiming",
         "ledFootpadType", "ledFootpadWhiteOutput", "ledFootpadTiming", "ledFootpadStripType",
-        "integrationSelector", "bmsType", "cellType", "gnssType", "gnssBaudCombo",
+        "integrationSelector", "lockSensitivity", "lockVolume", "bmsType", "cellType", "gnssType", "gnssBaudCombo",
     ]
     widgets_num = [
         "ssbmsUartRxPin", "ssbmsUartTxPin", 
@@ -308,6 +308,8 @@ assert.equal(darkHsv.s, 75);
             ("humidity_enabled", "humidityEnabled.checked = true; markDirty('humidity_enabled', true);", True),
             ("gnss_enabled", "gnssEnabled.checked = true; markDirty('gnss_enabled', true);", True),
             ("lock_enabled", "lockEnabled.checked = true; markDirty('lock_enabled', true);", True),
+            ("lock_sensitivity", "lockSensitivity.currentIndex = 2; markDirty('lock_sensitivity', 2);", 2),
+            ("lock_volume", "lockVolume.currentIndex = 0; markDirty('lock_volume', 0);", 0),
             ("integration", "integrationSelector.currentIndex = 0; markDirty('integration', 0);", 0),
             ("can_loop_delay", "canLoopFreq.value = 50; markDirty('can_loop_delay', 50);", 50),
             ("soc_type", "voltageCurveSoc.checked = true; floatPkgSoc.checked = false; markDirty('soc_type', 1);", 1),

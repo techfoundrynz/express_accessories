@@ -395,7 +395,7 @@
             ; not when the alarm of the lock goes on
             (if (not refloat-startup-done) {
                 (setq refloat-startup-done t)
-                (if (not (eq (ix lock-conf 0) 2))
+                (if (not (eq lock-stored 2))
                     (refloat-tone-add "(if (< (secs-since 0) 30) " "nil" (tone-read TONE-STARTUP)))
             })
             (var button (get-config 'horn-button))

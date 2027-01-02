@@ -259,7 +259,7 @@
         (str-from-n (blec-role) "%d")
     ) " "))
 
-    (if lock-conf (lock-send))
+    (if lock-stored (lock-send))
     (if (and (= (is-pubmote-connected) 1) pubmote-version-received) {
         (send-data (str-merge "pubmote-info " (to-str (ix pubmote-version 0)) "." (to-str (ix pubmote-version 1)) "." (to-str (ix pubmote-version 2))))
     })
